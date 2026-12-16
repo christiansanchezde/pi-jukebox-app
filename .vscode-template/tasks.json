@@ -2,52 +2,105 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "label": "Deploy Code (rsync)",
-            "type": "shell",
-            "command": "rsync",
+            "label": "Preview Application Deployment",
+            "type": "process",
+            "command": "bash",
             "args": [
-                "-avz",
-                "--delete",
-                "--exclude-from=${workspaceFolder}/.gitignore",
-                "--exclude='.git/'",
-                "--exclude='.vscode/'",
-                "--exclude='.venv/'",
-                "--exclude='.venv-host/'",
-                "${workspaceFolder}/",
-                "[USER]@[PI_IP_ADDRESS]:/home/[USER]/jukebox/"
+                "scripts/deploy.sh", "app",
+                "--host", "${input:sshHost}",
+                "--path", "${input:remoteDirectory}",
+                "--dry-run"
             ],
-            "group": {
-                "kind": "build",
-                "isDefault": true
-            },
-            "presentation": {
-                "reveal": "always",
-                "panel": "shared"
-            }
+            "options": { "cwd": "${workspaceFolder}" },
+            "group": { "kind": "build", "isDefault": true },
+            "problemMatcher": []
         },
         {
-            "label": "Sync Music Directory (rsync)",
-            "type": "shell",
-            "command": "rsync",
+            "label": "Deploy Application",
+            "type": "process",
+            "command": "bash",
             "args": [
-                "-avz",
-                "--delete",
-                "${workspaceFolder}/music/",
-                "[USER]@[PI_IP_ADDRESS]:/home/[USER]/jukebox/music/"
+                "scripts/deploy.sh", "app",
+                "--host", "${input:sshHost}",
+                "--path", "${input:remoteDirectory}"
             ],
-            "presentation": {
-                "reveal": "always",
-                "panel": "shared"
-            }
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
+            "label": "Preview Music Sync",
+            "type": "process",
+            "command": "bash",
+            "args": [
+                "scripts/deploy.sh", "music",
+                "--host", "${input:sshHost}",
+                "--path", "${input:remoteDirectory}",
+                "--dry-run"
+            ],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
+            "label": "Sync Music Directory",
+            "type": "process",
+            "command": "bash",
+            "args": [
+                "scripts/deploy.sh", "music",
+                "--host", "${input:sshHost}",
+                "--path", "${input:remoteDirectory}"
+            ],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
+            "label": "Deploy Tag Mappings",
+            "type": "process",
+            "command": "bash",
+            "args": [
+                "scripts/deploy.sh", "mappings",
+                "--host", "${input:sshHost}",
+                "--path", "${input:remoteDirectory}"
+            ],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
         },
         {
             "label": "Normalize Music (Host)",
-            "type": "shell",
-            "command": "./scripts/normalize_audio.sh",
-            "presentation": {
-                "reveal": "always",
-                "panel": "shared"
-            }
+            "type": "process",
+            "command": "bash",
+            "args": ["scripts/normalize_audio.sh"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
+            "label": "Check Python Syntax",
+            "type": "process",
+            "command": "python3",
+            "args": ["-m", "compileall", "src", "tests"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
+            "label": "Run All Tests",
+            "type": "process",
+            "command": "bash",
+            "args": ["scripts/test.sh"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        }
+    ],
+    "inputs": [
+        {
+            "id": "sshHost",
+            "type": "promptString",
+            "description": "SSH alias from your local ~/.ssh/config",
+            "default": "jukebox-pi"
+        },
+        {
+            "id": "remoteDirectory",
+            "type": "promptString",
+            "description": "Application directory; production updates require an explicit choice",
+            "default": "/home/chris/jukebox-dev"
         }
     ]
 }

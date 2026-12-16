@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token }}">
+    <meta name="color-scheme" content="light">
+    <title>Pi Jukebox · Music library</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+    <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <div class="app-shell">
+        <aside class="sidebar" aria-label="Main navigation">
+            <a class="brand" href="#library" aria-label="Pi Jukebox, go to library">
+                <span class="brand-mark" aria-hidden="true"><span></span></span>
+                <span><strong>pi jukebox</strong><small>A little music, made personal.</small></span>
+            </a>
+            <div class="sidebar-label">YOUR JUKEBOX</div>
+            <nav class="main-nav">
+                <a href="#library"><span aria-hidden="true">♫</span> Music library</a>
+                <a href="#tags"><span aria-hidden="true">◇</span> Cards &amp; tags</a>
+            </nav>
+            <div class="sidebar-bottom">
+                <div class="sidebar-note"><span aria-hidden="true">✳</span><p>Made for little hands and big imaginations.</p></div>
+                <form action="/logout" method="post">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button class="sidebar-logout" type="submit">Sign out <span aria-hidden="true">↗</span></button>
+                </form>
+            </div>
+        </aside>
+
+        <main id="main" class="main-content">
+            <div class="topbar">
+                <span class="topbar-title">YOUR MUSIC, YOUR WAY</span>
+                <div class="topbar-actions">
+                    <span id="connection-status" class="connection-status" role="status"><span class="status-dot"></span> Connecting</span>
+                    <button id="refresh-button" class="icon-button" type="button" aria-label="Refresh library, mappings and reader" title="Refresh">↻</button>
+                    <form class="mobile-logout" action="/logout" method="post">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <button class="button button-quiet button-small" type="submit">Sign out</button>
+                    </form>
+                </div>
+            </div>
+            <div id="connection-notice" class="notice notice-warning" role="status" hidden></div>
+            <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+            <div id="error-notice" class="notice notice-error" role="alert" hidden></div>
+
+            <section id="library" class="page-section" aria-labelledby="library-title">
+                <div class="page-heading">
+                    <div><p class="eyebrow"><span></span> THE COLLECTION</p><h1 id="library-title">Your music library<span class="heading-dot">.</span></h1><p class="intro">A home for all the songs, stories, and little moments.</p></div>
+                    <button id="open-upload" class="button button-primary" type="button" disabled><span aria-hidden="true">＋</span> Upload songs</button>
+                </div>
+                <div class="overview" aria-label="Library overview">
+                    <div class="overview-item"><span class="overview-icon teal" aria-hidden="true">▤</span><span><strong id="folder-count">—</strong><small>Folders</small></span></div>
+                    <div class="overview-item"><span class="overview-icon amber" aria-hidden="true">♫</span><span><strong id="track-count">—</strong><small>Songs</small></span></div>
+                    <div class="overview-item"><span class="overview-icon sage" aria-hidden="true">◔</span><span><strong id="free-space">—</strong><small>Space available</small></span></div>
+                </div>
+
+                <div class="library-heading">
+                    <div><p class="eyebrow">BROWSE THE COLLECTION</p><h2>Folders &amp; songs</h2></div>
+                    <button id="open-folder" class="button button-secondary" type="button"><span aria-hidden="true">＋</span> New folder</button>
+                </div>
+                <div class="library-panel">
+                    <div class="folder-column">
+                        <div class="panel-title-row"><h3>Folders</h3><span id="folder-count-badge" class="count-badge">0</span></div>
+                        <label class="search-box" for="library-search"><span aria-hidden="true">⌕</span><span class="sr-only">Search folders and songs</span><input id="library-search" type="search" placeholder="Search your library" autocomplete="off"></label>
+                        <div id="folder-list" class="folder-list" aria-label="Music folders"><p class="empty-small">Loading folders…</p></div>
+                    </div>
+                    <div class="tracks-column">
+                        <div class="tracks-header">
+                            <div><p class="eyebrow">SELECTED FOLDER</p><h3 id="selected-folder">Choose a folder</h3><p id="selected-summary" class="muted">Your songs will appear here.</p></div>
+                            <button id="folder-upload" class="button button-secondary button-small" type="button" disabled>＋ Add songs</button>
+                        </div>
+                        <div id="track-list" class="track-list"><div class="empty-state"><span class="empty-icon" aria-hidden="true">♫</span><strong>Nothing selected yet</strong><p>Choose a folder to see the songs inside.</p></div></div>
+                    </div>
+                </div>
+                <p class="section-footnote"><span aria-hidden="true">✳</span> Uploads add new songs. Existing files are never deleted or replaced.</p>
+            </section>
+
+            <section id="tags" class="page-section tags-section" aria-labelledby="tags-title">
+                <div class="section-heading"><div><p class="eyebrow"><span></span> MAKE IT PLAY</p><h2 id="tags-title">Cards &amp; tags<span class="heading-dot">.</span></h2><p class="intro">Choose which folder plays when a card is placed on the reader.</p></div></div>
+                <div class="tags-grid">
+                    <article class="card reader-card">
+                        <div class="card-heading"><div><p class="eyebrow">THE READER</p><h3>Read a card</h3></div><span id="reader-badge" class="pill pill-neutral">Connecting</span></div>
+                        <p class="muted">Read a tag, then assign its ID to a folder. Reading does not change the physical card.</p>
+                        <div class="reader-values">
+                            <div><span>ON THE READER</span><strong id="reader-current">—</strong></div>
+                            <div><span>LAST SEEN</span><strong id="reader-last">—</strong><small id="reader-seen"></small></div>
+                        </div>
+                        <div id="capture-message" class="capture-message" role="status" aria-live="polite">Start a scan, then wait for the reader to confirm before presenting a card.</div>
+                        <div class="reader-actions">
+                            <button id="capture-button" class="button button-primary" type="button" disabled>Start 30-second scan</button>
+                            <button id="cancel-capture" class="button button-quiet" type="button" hidden>Cancel scan</button>
+                            <button id="use-capture" class="button button-secondary" type="button" disabled>Use captured ID</button>
+                            <button id="use-last" class="button button-quiet" type="button" disabled>Use last seen ID</button>
+                        </div>
+                    </article>
+                    <article class="card assignment-card">
+                        <div class="card-heading"><div><p class="eyebrow">CONNECT THE DOTS</p><h3 id="mapping-form-title">Assign a card</h3></div><span class="card-glyph" aria-hidden="true">↗</span></div>
+                        <p class="muted">Enter an ID or use a captured ID, choose a folder, and save. Scanning and saving are separate steps.</p>
+                        <form id="mapping-form">
+                            <label for="mapping-uid">Card ID <span>hexadecimal</span></label>
+                            <input id="mapping-uid" name="uid" type="text" placeholder="e.g. A1B2C3D4" autocomplete="off" spellcheck="false" pattern="[0-9A-Fa-f]+" maxlength="16" required>
+                            <label for="mapping-folder">Play this folder</label>
+                            <select id="mapping-folder" name="folder" required><option value="">Choose a folder</option></select>
+                            <div class="form-actions"><button id="save-mapping" class="button button-primary" type="submit" disabled>Save assignment</button><button id="cancel-edit" class="button button-quiet" type="button" hidden>Cancel edit</button></div>
+                        </form>
+                    </article>
+                </div>
+                <div class="card mappings-card">
+                    <div class="card-heading"><div><p class="eyebrow">READY TO PLAY</p><h3>Card assignments</h3><p class="muted">Removing an assignment does not remove songs or change the card.</p></div><span id="mapping-count" class="count-badge">0</span></div>
+                    <div id="mappings-list" class="mappings-list"><p class="empty-small">Loading assignments…</p></div>
+                    <div class="default-row">
+                        <div><h4>Default folder <span class="pill pill-neutral">FALLBACK</span></h4><p class="muted">Used when a card has no assignment.</p></div>
+                        <form id="default-form" class="default-form">
+                            <label class="sr-only" for="default-folder">Default folder</label>
+                            <select id="default-folder" required><option value="">Choose a folder</option></select>
+                            <button id="save-default" class="button button-secondary button-small" type="submit" disabled>Save</button>
+                            <button id="clear-default" class="button button-quiet button-small" type="button" hidden>Clear</button>
+                        </form>
+                    </div>
+                </div>
+            </section>
+            <footer class="page-footer"><span>PI JUKEBOX</span><span>Made for the joy of listening ♫</span></footer>
+        </main>
+    </div>
+
+    <dialog id="folder-dialog" aria-labelledby="folder-dialog-title">
+        <form id="folder-form">
+            <div class="dialog-heading"><div><p class="eyebrow">GIVE IT A HOME</p><h2 id="folder-dialog-title">Create a folder</h2></div><button class="icon-button dialog-close" type="button" data-close="folder-dialog" aria-label="Close">×</button></div>
+            <p class="muted">Keep songs and stories together in their own folder.</p>
+            <label for="new-folder-name">Folder name</label>
+            <input id="new-folder-name" name="name" required maxlength="64" autocomplete="off" placeholder="e.g. Bedtime stories">
+            <p class="field-help">Use letters, numbers, spaces, hyphens, underscores, or dots. Don’t start or end with a dot.</p>
+            <div id="folder-error" class="notice notice-error" role="alert" hidden></div>
+            <div class="dialog-actions"><button class="button button-quiet" type="button" data-close="folder-dialog">Cancel</button><button id="create-folder" class="button button-primary" type="submit">Create folder</button></div>
+        </form>
+    </dialog>
+
+    <dialog id="upload-dialog" aria-labelledby="upload-dialog-title">
+        <form id="upload-form">
+            <div class="dialog-heading"><div><p class="eyebrow">ADD TO THE COLLECTION</p><h2 id="upload-dialog-title">Upload songs</h2></div><button class="icon-button dialog-close" type="button" data-close="upload-dialog" aria-label="Close">×</button></div>
+            <p class="muted">Choose a destination and add songs from your computer.</p>
+            <label for="upload-folder">Destination folder</label>
+            <select id="upload-folder" required><option value="">Choose a folder</option></select>
+            <label for="upload-files" class="file-picker"><span class="file-picker-icon" aria-hidden="true">↑</span><strong>Choose files</strong><span>or drop them here</span><small id="upload-restrictions">Loading supported formats…</small></label>
+            <input id="upload-files" class="sr-only" type="file" multiple>
+            <div id="upload-file-list" class="upload-file-list" aria-live="polite"></div>
+            <p class="field-help">Existing songs are not overwritten. Rename duplicates before uploading. Filenames may be adjusted for compatibility.</p>
+            <div id="upload-progress-wrap" class="upload-progress" hidden><div class="progress-heading"><span id="upload-progress-label">Uploading…</span><span id="upload-percent">0%</span></div><progress id="upload-progress" max="100" value="0">0%</progress></div>
+            <div id="upload-error" class="notice notice-error" role="alert" hidden></div>
+            <div class="dialog-actions"><button id="upload-cancel" class="button button-quiet" type="button" data-close="upload-dialog">Cancel</button><button id="upload-submit" class="button button-primary" type="submit">Upload songs</button></div>
+        </form>
+    </dialog>
+
+    <dialog id="remove-dialog" aria-labelledby="remove-title" aria-describedby="remove-description">
+        <form id="remove-form">
+            <div class="dialog-heading"><div><p class="eyebrow">ONE LAST CHECK</p><h2 id="remove-title">Remove assignment?</h2></div><button class="icon-button dialog-close" type="button" data-close="remove-dialog" aria-label="Close">×</button></div>
+            <p id="remove-description" class="muted"></p>
+            <div class="dialog-actions"><button class="button button-quiet" type="button" data-close="remove-dialog">Keep assignment</button><button id="remove-confirm" class="button button-danger" type="submit">Remove assignment</button></div>
+        </form>
+    </dialog>
+</body>
+</html>
