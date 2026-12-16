@@ -1,0 +1,6 @@
+# Replace jukebox.local with the stable LAN hostname or IP used by every client.
+# Merge into /etc/caddy/Caddyfile locally; do not put private settings in Git.
+https://jukebox.local {
+    tls internal
+    reverse_proxy 127.0.0.1:8080
+}

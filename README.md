@@ -1,52 +1,81 @@
-# The Jukebox Project: An Embedded Audio Appliance
+# Pi Jukebox
 
-**A production-grade, RFID-controlled music player for children, built on modern Raspberry Pi OS.**
+A screen-free music player: place an RFID card to play a folder, remove it to stop,
+and place it again to advance to the next track. An optional authenticated web UI
+lets you upload songs and assign cards from a computer or tablet.
 
 <img src="./doc/img/Jukebox.jpg" alt="Jukebox" width="80%"/>
 
-*Figure 1: Jukebox*
+## Choose Your Guide
 
----
+| I want to... | Start here |
+|--------------|------------|
+| Build a jukebox on a new SD card | [First-time setup](doc/SETUP.md) |
+| Update an already-working Pi | [Deployment and rollback](doc/DEPLOYMENT.md) |
+| Upload songs or assign RFID cards in a browser | [Web UI and HTTPS](doc/WEB_UI.md) |
+| Develop changes and run tests | [Development](doc/DEVELOPMENT.md) |
+| Connect the reader, LEDs, and button | [Architecture and wiring](doc/ARCHITECTURE.md) |
 
-## 📑 Table of Contents
-* [📖 The Story](#-the-story)
-* [🎮 How It Works](#-how-it-works)
-* [🏗️ Architecture Summary](#-architecture-summary) (Full details in [`doc/architecture.md`](./doc/ARCHITECTURE.md))
-* [🚀 Setup & Deployment](#-setup--deployment) (Full guide in [`doc/setup.md`](./doc/SETUP.md))
-* [📂 Resources (Schematics & 3D Case)](#-resources)
+## Supported Platform
 
----
+Use **Raspberry Pi OS Lite (64-bit), Debian 13 / Trixie**, with its **Python 3.13**.
+The reference Pi 3B reported Debian 13.4, `aarch64`, and Python 3.13.5 on
+December 11, 2026. These are observed patch versions, not an exact image lock.
+Validate updates; do not automatically switch to a newer OS major version.
+**A working board does not need reflashing to continue development.**
 
-## 📖 The Story
-This project started as a summer vacation experiment to build a music player for my children. Originally, it was a "vibe-coded" prototype running on a standard Raspberry Pi OS, held together by manual scripts and SD card backups.
+Hardware: Raspberry Pi 3B, MFRC522 SPI reader, three LEDs with resistors, shutdown
+button, speakers/audio output, microSD card, and a suitable power supply.
 
-While I previously migrated the entire stack to the Yocto Project to harden it into a custom OS image, the transition to Debian 13 (Trixie) and Kernel 6.12+ fundamentally changed how Linux handles hardware GPIO. This repository represents the definitive, modern refactor: it abandons deprecated legacy libraries in favor of `gpiozero` and strict Python virtual environments, delivering appliance like stability on a standard, easily updatable Raspberry Pi OS.
+## Fetch the Project
 
-## 🎮 How It Works
-The user interaction is designed to be screen-free and intuitive for children:
+Run on your **computer, in Linux or WSL**:
 
-1.  **Place a Tag:** The system reads the RFID UID and looks it up in `mappings.cfg`. If recognized, it plays the specific folder associated with that toy/card.
-2.  **Remove the Tag:** Playback stops immediately.
-3.  **Smart Resume:** If the *same* tag is placed again, the system remembers the position and plays the **next** song in the folder (cycling through the album).
-4.  **Default Mode:** If an unknown tag is used (or configured as such), the system plays from a "Random Mix" folder.
+```bash
+git clone https://github.com/christiansanchezde/pi-jukebox-app.git
+cd pi-jukebox-app
+```
 
-## 🏗️ Architecture Summary
-*   **Hardware:** Raspberry Pi 3B + MFRC522 RFID Reader (SPI) + GPIO LEDs and Controls.
-*   **OS:** Raspberry Pi OS (Debian 13 / Trixie).
-*   **Application:** Python 3.12+ (Virtual Environment) + VLC (`cvlc`) + Systemd.
+Then follow the guide for your goal. Windows users should use one WSL terminal
+consistently: Windows and WSL have separate SSH configuration and keys.
 
-> 🔌 **Hardware Details:** For precise header pinouts, component wiring, and a detailed breakdown of the execution flow, please see **[doc/architecture.md](./doc/ARCHITECTURE.md)**.
+## Your Music and Settings Stay Yours
 
-## 🚀 Setup & Deployment
-Deploying this project requires configuring the Pi hardware, setting up a local developer environment, and syncing normalized audio files.
+A fresh clone contains **no music, personal card assignments, or credentials**.
+Create local `mappings.cfg` from `examples/mappings.cfg.example`, or configure
+assignments through the web UI. Audio belongs in `music/<folder>/`.
 
-> 🛠️ **Installation Guide:** For step-by-step instructions on setting up the target hardware, installing the Systemd services, and deploying code automatically via VS Code, please see **[doc/setup.md](./doc/SETUP.md)**.
+| Transfer | What changes on the Pi |
+|----------|------------------------|
+| `deploy.sh app` | Application source, web assets, startup/service files, runtime requirements |
+| `deploy.sh music` | Audio only; matching filenames can be replaced |
+| `deploy.sh mappings` | Explicitly replaces `mappings.cfg` |
 
-## 📂 Resources
-*   **Schematics:**
+**Application deployment never deletes music or replaces mappings or secrets.**
+It does not install dependencies or restart services. Browser uploads never
+replace an existing song. The [deployment guide](doc/DEPLOYMENT.md) explains each step.
 
-<img src="./doc/img/schematic.png" alt="Jukebox Hardware Schematic" width="80%"/>
+## Using the Player
 
-*Figure 2: Jukebox Hardware Schematic*
+- Map hexadecimal card IDs to folders, e.g. synthetic `A1B2C3D4=001` plays `music/001/`.
+- `DEFAULT=default` selects `music/default/` for unknown cards.
+- Use numbered filenames such as `01-intro.mp3` for predictable track order.
+- Green means ready; blue blinks during playback; red signals a missing/invalid folder.
+- Track history is in memory and resets on restart. The hardware button shuts down the Pi.
 
-*   **[3D Printed Case](./doc/case)**
+## Tests and Contributing
+
+The hardware-free suite covers uploads, authentication, mappings, reader IPC,
+playback cleanup, and deployment safety. After [preparing the test environment](doc/DEVELOPMENT.md):
+
+```bash
+bash scripts/test.sh
+```
+
+GitHub Actions runs the suite on Python 3.10 and 3.13 and scans for secrets.
+Real RFID, audio, GPIO, and tablet/certificate behavior still require Pi testing.
+
+Keep credentials, audio, personal configuration, and identifying screenshots out
+of Git. See [security and sharing](doc/SECURITY.md) and [printable case files](doc/case).
+The [legacy schematic](doc/img/schematic.png) has LED/button discrepancies;
+use the [current pin table and wiring warning](doc/ARCHITECTURE.md) when building.
