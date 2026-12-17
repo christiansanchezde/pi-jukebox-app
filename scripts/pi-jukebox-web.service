@@ -3,10 +3,11 @@ Description=Pi Jukebox Library Web UI
 After=network.target
 
 [Service]
+# Template: render with scripts/render_services.py before installing.
 Type=simple
-User=chris
-WorkingDirectory=/home/chris/jukebox
-ExecStart=/bin/bash /home/chris/jukebox/scripts/start-web.sh
+User=@JUKEBOX_USER@
+WorkingDirectory=@JUKEBOX_PATH@
+ExecStart=/bin/bash @JUKEBOX_PATH@/scripts/start-web.sh
 Restart=on-failure
 RestartSec=5
 UMask=0077
@@ -19,7 +20,7 @@ MemoryMax=384M
 MemorySwapMax=0
 OOMPolicy=stop
 ProtectSystem=strict
-ReadWritePaths=/home/chris/jukebox
+ReadWritePaths=@JUKEBOX_PATH@
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true

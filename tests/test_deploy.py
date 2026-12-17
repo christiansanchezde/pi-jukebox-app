@@ -14,7 +14,7 @@ RSYNC = shutil.which("rsync")
 
 
 class DeploymentTaskTests(unittest.TestCase):
-    def test_default_task_is_preview_and_target_is_development(self):
+    def test_default_task_is_preview_and_target_requires_a_choice(self):
         tasks = json.loads((ROOT / ".vscode-template/tasks.json").read_text())
         default = [
             task for task in tasks["tasks"]
@@ -23,7 +23,8 @@ class DeploymentTaskTests(unittest.TestCase):
         self.assertEqual(len(default), 1)
         self.assertIn("--dry-run", default[0]["args"])
         remote = next(item for item in tasks["inputs"] if item["id"] == "remoteDirectory")
-        self.assertEqual(remote["default"], "/home/chris/jukebox-dev")
+        self.assertNotIn("default", remote)
+        self.assertIn("jukebox-dev", remote["description"])
 
     def test_tasks_have_no_deletion_or_gitignore_based_transfer(self):
         tasks = json.loads((ROOT / ".vscode-template/tasks.json").read_text())
@@ -59,6 +60,7 @@ class DeploymentIntegrationTests(unittest.TestCase):
         self.write(self.project / "requirements.txt", "gpiozero==2.0.1\n")
         self.write(self.project / "requirements_web.txt", "Flask==3.1.3\n")
         self.write(self.project / "scripts/configure_web.py", "# local setup helper\n")
+        self.write(self.project / "scripts/render_services.py", "# service template renderer\n")
         self.write(self.project / "src/webui/templates/index.html", "<h1>Library</h1>\n")
         self.write(self.project / "src/webui/static/app.css", "body { color: black; }\n")
         self.write(self.project / "src/webui/static/app.js", "'use strict';\n")
@@ -67,7 +69,7 @@ class DeploymentIntegrationTests(unittest.TestCase):
             "AGENTS.md", "config.env", "state.db", ".vscode/tasks.json",
             ".git/config", ".venv/private.txt", "src/__pycache__/junk.pyc",
             "scripts/private.env", "doc/img/private.png", "music/001/new.mp3",
-            ".web.env", ".runtime/reader.json", "src/webui/static/private.png",
+            ".web.env", ".deploy.env", ".runtime/reader.json", "src/webui/static/private.png",
             "src/webui/static/private.env", ".venv-web/private.txt",
         ):
             self.write(self.project / relative, "local-only data\n")
@@ -91,7 +93,7 @@ if tool == "ssh":
     remote = command[3]
 else:
     remote = sys.argv[-1].split(":", 1)[1].rstrip("/")
-prefix = "/home/chris/"
+prefix = "/home/piuser/"
 if not remote.startswith(prefix):
     raise SystemExit("Unexpected remote path")
 destination = Path(os.environ["FAKE_BOARD"]) / remote[len(prefix):]
@@ -112,6 +114,8 @@ else:
             FAKE_BOARD=str(self.board),
             REAL_RSYNC=RSYNC,
         )
+        for name in ("JUKEBOX_SSH_HOST", "JUKEBOX_PI_DEV_DIR", "JUKEBOX_PI_APP_DIR"):
+            self.env.pop(name, None)
 
     @staticmethod
     def write(path, text):
@@ -122,7 +126,7 @@ else:
         result = subprocess.run(
             [
                 BASH, str(self.project / "scripts/deploy.sh"), mode,
-                "--host", "fake-pi", "--path", "/home/chris/jukebox-dev", *extra,
+                "--host", "fake-pi", "--path", "/home/piuser/jukebox-dev", *extra,
             ],
             cwd=self.project,
             env=self.env,
@@ -145,7 +149,7 @@ else:
         expected = {
             "src/jukebox.py", "src/package/module.py", "scripts/deploy.sh",
             "scripts/start.sh", "scripts/pi-jukebox.service", "requirements.txt",
-            "requirements_web.txt", "scripts/configure_web.py",
+            "requirements_web.txt", "scripts/configure_web.py", "scripts/render_services.py",
             "src/webui/templates/index.html", "src/webui/static/app.css", "src/webui/static/app.js",
         }
         actual = {str(path.relative_to(self.target)) for path in self.target.rglob("*") if path.is_file()}
@@ -235,8 +239,8 @@ else:
             ("--host", "-oProxyCommand=bad"),
             ("--host", "fake;bad"),
             ("--path", "/"),
-            ("--path", "/home/chris/jukebox/../music"),
-            ("--path", "/home/chris/jukebox;bad"),
+            ("--path", "/home/piuser/jukebox/../music"),
+            ("--path", "/home/piuser/jukebox;bad"),
         ):
             with self.subTest(extra=extra):
                 self.deploy(extra=extra, expect_success=False)
@@ -253,6 +257,60 @@ else:
         self.assertEqual([call[0] for call in calls], ["ssh", "rsync"])
         self.assertTrue(calls[0][2].startswith("mkdir -p -- "))
         self.assertFalse(any(argument.startswith("--delete") for argument in calls[1]))
+
+    def test_environment_defaults_use_development_and_options_override_them(self):
+        self.env.update(
+            JUKEBOX_SSH_HOST="fake-pi", JUKEBOX_PI_DEV_DIR="/home/piuser/jukebox-dev",
+            JUKEBOX_PI_APP_DIR="/home/piuser/jukebox",
+        )
+        command = [BASH, str(self.project / "scripts/deploy.sh"), "app"]
+        result = subprocess.run(command, cwd=self.project, env=self.env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.target / "src/jukebox.py").exists())
+        self.assertFalse((self.board / "jukebox/src/jukebox.py").exists())
+
+        result = subprocess.run(
+            command + ["--path", "/home/piuser/jukebox"],
+            cwd=self.project, env=self.env, capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.board / "jukebox/src/jukebox.py").exists())
+
+    def test_invalid_environment_defaults_are_rejected_before_network(self):
+        self.env.update(JUKEBOX_SSH_HOST="fake;bad", JUKEBOX_PI_DEV_DIR="/home/piuser/jukebox-dev")
+        result = subprocess.run(
+            [BASH, str(self.project / "scripts/deploy.sh"), "app"],
+            cwd=self.project, env=self.env, capture_output=True, text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.recorded_calls(), [])
+
+    def test_production_cannot_become_the_implicit_environment_target(self):
+        self.env.update(
+            JUKEBOX_SSH_HOST="fake-pi", JUKEBOX_PI_DEV_DIR="/home/piuser/jukebox",
+            JUKEBOX_PI_APP_DIR="/home/piuser/jukebox",
+        )
+        command = [BASH, str(self.project / "scripts/deploy.sh"), "app"]
+        result = subprocess.run(command, cwd=self.project, env=self.env, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.recorded_calls(), [])
+        # A suffixed production path must also be selected explicitly.
+        self.env.update(JUKEBOX_PI_DEV_DIR="/home/piuser/jukebox-stage",
+                        JUKEBOX_PI_APP_DIR="/home/piuser/jukebox-stage")
+        result = subprocess.run(command, cwd=self.project, env=self.env, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.recorded_calls(), [])
+
+    def test_deploy_does_not_automatically_source_local_file(self):
+        marker = self.project / "unexpected"
+        self.write(self.project / ".deploy.env", f"touch '{marker}'\n")
+        result = subprocess.run(
+            [BASH, str(self.project / "scripts/deploy.sh"), "app"],
+            cwd=self.project, env=self.env, capture_output=True, text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(marker.exists())
+        self.assertEqual(self.recorded_calls(), [])
 
 
 if __name__ == "__main__":

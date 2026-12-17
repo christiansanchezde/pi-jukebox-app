@@ -44,16 +44,19 @@ The user interaction is designed to be completely screen-free and intuitive for 
 5. **Default/Error Handling:** If an unmapped tag is scanned (or the target folder is missing), the Red LED illuminates and playback defaults to an unmapped state (or plays a default folder if configured).
 
 ## ⚙️ Service Management
-To ensure appliance-like behavior, the system runs two dedicated Linux services in the background:
+To ensure appliance-like behavior, the system can run three Linux services in the background:
 
 1.  `pi-jukebox.service`: Runs the main application loop. It runs under the standard `[USER]` account to ensure audio routing to the hardware soundcard works without permission errors. It is configured to auto-restart on failure.
-2.  `pi-shutdown.service`: A lightweight script using `gpiozero.Button` that listens for a physical button press on Pin 33 (GPIO 13). It runs as `root` so it has the necessary privileges to safely halt the operating system and prevent SD card corruption.
+2.  `pi-shutdown.service`: A lightweight script using `gpiozero.Button` that listens for a physical button press on Pin 33 (GPIO 13). The new unit runs as the ordinary Pi user; a narrowly scoped sudoers policy permits only `systemctl poweroff`. Older installed units remain root-run until [migrated](SHUTDOWN_MIGRATION.md).
+3.  `pi-jukebox-web.service`: Optional library management. It runs as the ordinary user; the reader remains owned by playback.
 
 ## Deployment Boundaries
 
-The production services use `/home/chris/jukebox/`; a separate
-`/home/chris/jukebox-dev/` holds development code and its own virtual environment.
-Change the paths and application user if your account is different.
+Production normally uses `$HOME/jukebox/` on the Pi; a separate
+`$HOME/jukebox-dev/` holds development code and its own virtual environment.
+Deployment defaults are sourced from an ignored computer-local `.deploy.env`.
+Systemd requires concrete values for `User` and `WorkingDirectory`: render the
+service templates for the Pi account and path before installing them.
 
 `scripts/deploy.sh` separates application, audio, and mapping transfers and never
 deletes destination files. Application deployment excludes music, mappings,

@@ -1,8 +1,18 @@
 # Security and Sharing
 
 This is a LAN appliance, not a public internet service. Keep Python bound to
-loopback; use an SSH tunnel or [HTTPS](WEB_UI.md#6-optional-https-for-computers-and-ipads).
+loopback; use an SSH tunnel or [HTTPS](LAN_ACCESS.md).
 Do not forward router ports to the application.
+
+An [explicit trusted-LAN HTTP option](LAN_ACCESS.md#optional-http-on-a-trusted-lan)
+avoids certificate installation on clients but sends passwords, session cookies,
+and uploads unencrypted. An attacker able to intercept traffic can also modify
+responses or steal a session to act as the signed-in user; the risk is not limited
+to reading the password. Being on the same network does not automatically grant
+that ability, but a compromised device or network equipment can create it.
+Use HTTP only on a network whose users and devices you trust, with firewall
+restrictions and guest isolation. Keep Python on loopback behind Caddy; HTTPS
+remains the recommended option.
 
 ## What Belongs in Git
 
@@ -12,6 +22,11 @@ Do not forward router ports to the application.
 | Synthetic examples under `examples/` | SSH/private keys, certificates with private keys, databases |
 | Reviewed hardware diagrams and cases | `music/`, personal `mappings.cfg`, `.runtime/`, logs, backups |
 | Generic VS Code task template | Customized `.vscode/`, deployment addresses and settings |
+
+The new shutdown unit is unprivileged and uses a narrow poweroff-only sudo rule.
+**Existing root-run units are not changed automatically:** migrate them using
+[Shutdown migration](SHUTDOWN_MIGRATION.md) before enabling LAN access. A broad
+existing `NOPASSWD: ALL` rule defeats that separation and must be reviewed.
 
 `.gitignore` helps prevent accidental additions; it is not access control and
 does not remove files from past commits. Ignore personal `AGENTS.md` through

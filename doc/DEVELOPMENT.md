@@ -1,8 +1,8 @@
 # Development and Testing
 
 Work locally, test without hardware, then try an isolated copy on your Pi.
-Keep production in `/home/chris/jukebox` and development in
-`/home/chris/jukebox-dev`. They still share one physical reader and audio device.
+Keep production in `$HOME/jukebox` and development in `$HOME/jukebox-dev` on
+the Pi. They still share one physical reader and audio device.
 
 Use Linux/WSL on your **computer**. See [SSH setup](SETUP.md#2-prepare-your-computer)
 if needed. The target platform is Debian 13/Trixie, ARM64, Python 3.13; local
@@ -28,6 +28,10 @@ or Linux tools are errors, not a successful partial run.
 Tests use temporary libraries, fake SSH, and mocked hardware. They never connect
 to your Pi or alter its music. Add regressions as `tests/test_*.py`; there is no
 coverage percentage requirement yet.
+
+`tests/test_documentation.py` also checks public paths/addresses, editor
+instructions, and Bash examples. It parses commands without running any setup
+or deployment steps.
 
 | Environment | Purpose |
 |-------------|---------|
@@ -66,20 +70,21 @@ library to production music. Never commit real settings, filenames, or screensho
 **Computer:**
 
 ```bash
-bash scripts/deploy.sh app --host jukebox-pi --path /home/chris/jukebox-dev --dry-run
-bash scripts/deploy.sh app --host jukebox-pi --path /home/chris/jukebox-dev
+source .deploy.env
+bash scripts/deploy.sh app --dry-run
+bash scripts/deploy.sh app
 ```
 
 **Pi:**
 
 ```bash
-cd /home/chris/jukebox-dev
+cd "$HOME/jukebox-dev"
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -m pip check
 mkdir -p music/001
 # First initialization only: preserve any existing development assignments.
-cp -n /home/chris/jukebox/mappings.cfg ./mappings.cfg
+cp -n "$HOME/jukebox/mappings.cfg" ./mappings.cfg
 ```
 
 Add independent test songs, not a production symlink. Adjust development mappings
@@ -97,7 +102,7 @@ running the development copy; leave shutdown running for ordinary tests.
 
 ```bash
 sudo systemctl stop pi-jukebox.service
-cd /home/chris/jukebox-dev
+cd "$HOME/jukebox-dev"
 bash scripts/start.sh
 ```
 

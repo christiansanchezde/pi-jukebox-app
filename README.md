@@ -12,9 +12,28 @@ lets you upload songs and assign cards from a computer or tablet.
 |--------------|------------|
 | Build a jukebox on a new SD card | [First-time setup](doc/SETUP.md) |
 | Update an already-working Pi | [Deployment and rollback](doc/DEPLOYMENT.md) |
-| Upload songs or assign RFID cards in a browser | [Web UI and HTTPS](doc/WEB_UI.md) |
+| Check that a deployment works | [Acceptance checklist](doc/DEPLOYMENT.md#acceptance-checklist) |
+| Migrate an old root-run shutdown service | [Shutdown migration](doc/SHUTDOWN_MIGRATION.md) |
+| Upload songs or assign RFID cards in a browser | [Web UI](doc/WEB_UI.md) |
+| Open the UI directly from Windows over HTTPS | [Windows LAN access](doc/LAN_ACCESS.md) |
+| Use trusted-LAN HTTP without installing certificates | [Optional HTTP](doc/LAN_ACCESS.md#optional-http-on-a-trusted-lan) |
 | Develop changes and run tests | [Development](doc/DEVELOPMENT.md) |
 | Connect the reader, LEDs, and button | [Architecture and wiring](doc/ARCHITECTURE.md) |
+
+### Follow One Setup Route
+
+- **New SD card:** [Setup](doc/SETUP.md) → [Web UI](doc/WEB_UI.md) →
+  [Windows HTTPS access](doc/LAN_ACCESS.md).
+- **Working Pi:** do not reflash or regenerate secrets. Use
+  [Deployment](doc/DEPLOYMENT.md) only when updating code, then follow the web
+  or HTTPS guide for features not yet installed.
+- **Everyday use:** once LAN access is configured, open your Pi's chosen HTTP or
+  HTTPS `.local` address in a browser. No checkout, deployment, or SSH tunnel is needed.
+
+Each setup stage has an expected result. Stop at a failed check instead of
+continuing with later commands. Keep your real paths and addresses in local
+configuration; [the settings table](doc/SETUP.md#where-settings-belong) explains
+which computer or Pi owns each setting.
 
 ## Supported Platform
 
@@ -38,6 +57,8 @@ cd pi-jukebox-app
 
 Then follow the guide for your goal. Windows users should use one WSL terminal
 consistently: Windows and WSL have separate SSH configuration and keys.
+Copy `examples/deploy.env.example` to ignored `.deploy.env` and set your Pi alias
+and paths; see [setup](doc/SETUP.md#save-deployment-paths-locally).
 
 ## Your Music and Settings Stay Yours
 
@@ -66,7 +87,9 @@ replace an existing song. The [deployment guide](doc/DEPLOYMENT.md) explains eac
 ## Tests and Contributing
 
 The hardware-free suite covers uploads, authentication, mappings, reader IPC,
-playback cleanup, and deployment safety. After [preparing the test environment](doc/DEVELOPMENT.md):
+playback cleanup, and deployment safety. It also checks public documentation
+for generic paths, safe example addresses, `vi` instructions, and valid Bash
+syntax without executing setup commands. After [preparing the test environment](doc/DEVELOPMENT.md):
 
 ```bash
 bash scripts/test.sh

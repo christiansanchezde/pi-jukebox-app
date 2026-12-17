@@ -1,6 +1,12 @@
-# Replace jukebox.local with the stable LAN hostname or IP used by every client.
+# Replace jukebox.local and 192.0.2.0/24 with your Pi hostname and LAN subnet.
+# 192.0.2.0/24 is a documentation-only example, not your actual Wi-Fi subnet.
 # Merge into /etc/caddy/Caddyfile locally; do not put private settings in Git.
 https://jukebox.local {
-    tls internal
-    reverse_proxy 127.0.0.1:8080
+	tls internal
+
+	# Defense in depth, not a substitute for a host/router firewall.
+	@not_lan not remote_ip 192.0.2.0/24 127.0.0.1 ::1 fe80::/10
+	respond @not_lan 403
+
+	reverse_proxy 127.0.0.1:8080
 }

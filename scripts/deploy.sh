@@ -6,13 +6,18 @@ PROJECT_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
 usage() {
     cat <<'EOF'
-Usage: bash scripts/deploy.sh <app|music|mappings> --host <SSH-alias> --path <directory> [--dry-run]
+Usage: bash scripts/deploy.sh <app|music|mappings> [--host <SSH-alias>] [--path <directory>] [--dry-run]
 
-Examples:
-  bash scripts/deploy.sh app --host jukebox-pi --path /home/chris/jukebox-dev --dry-run
-  bash scripts/deploy.sh app --host jukebox-pi --path /home/chris/jukebox-dev
-  bash scripts/deploy.sh music --host jukebox-pi --path /home/chris/jukebox
-  bash scripts/deploy.sh mappings --host jukebox-pi --path /home/chris/jukebox
+Source a trusted local .deploy.env first; see examples/deploy.env.example.
+It supplies JUKEBOX_SSH_HOST and JUKEBOX_PI_DEV_DIR as defaults. Explicit
+--host/--path options take precedence. Without defaults, both are required.
+
+Examples (after sourcing .deploy.env):
+  bash scripts/deploy.sh app --dry-run
+  bash scripts/deploy.sh app
+  bash scripts/deploy.sh app --path "$JUKEBOX_PI_APP_DIR" --dry-run
+  bash scripts/deploy.sh music --path "$JUKEBOX_PI_APP_DIR" --dry-run
+  bash scripts/deploy.sh mappings --path "$JUKEBOX_PI_APP_DIR" --dry-run
 
 The path must be /home/<user>/jukebox or /home/<user>/jukebox-<suffix>.
 Transfers never delete destination files, restart services, or install dependencies.
@@ -37,15 +42,23 @@ case "$MODE" in
     *) usage >&2; exit 1 ;;
 esac
 
-HOST=""
-REMOTE_DIR=""
+# The default target is always the explicitly configured development directory.
+# Production requires an explicit --path; do not silently use JUKEBOX_PI_APP_DIR.
+HOST="${JUKEBOX_SSH_HOST:-}"
+REMOTE_DIR="${JUKEBOX_PI_DEV_DIR:-}"
 DRY_RUN=false
+EXPLICIT_PATH=false
 while (($#)); do
     case "$1" in
         --host|--path)
             (($# >= 2)) || fail "$1 requires a value."
             [[ -n $2 && $2 != --* ]] || fail "$1 requires a value."
-            if [[ $1 == "--host" ]]; then HOST=$2; else REMOTE_DIR=$2; fi
+            if [[ $1 == "--host" ]]; then
+                HOST=$2
+            else
+                REMOTE_DIR=$2
+                EXPLICIT_PATH=true
+            fi
             shift 2
             ;;
         --dry-run) DRY_RUN=true; shift ;;
@@ -57,6 +70,12 @@ done
 [[ $HOST =~ ^[a-zA-Z0-9][a-zA-Z0-9._@-]*$ ]] || fail "Supply a valid --host SSH alias or user@host."
 [[ $REMOTE_DIR =~ ^/home/[a-zA-Z0-9_-]+/jukebox(-[a-zA-Z0-9_-]+)?$ ]] ||
     fail "--path must be /home/<user>/jukebox or /home/<user>/jukebox-<suffix>."
+if ! $EXPLICIT_PATH; then
+    [[ $REMOTE_DIR =~ ^/home/[a-zA-Z0-9_-]+/jukebox-[a-zA-Z0-9_-]+$ ]] ||
+        fail "JUKEBOX_PI_DEV_DIR must use a suffixed development directory; choose production with --path."
+    [[ -z ${JUKEBOX_PI_APP_DIR:-} || $REMOTE_DIR != "$JUKEBOX_PI_APP_DIR" ]] ||
+        fail "The default development and production paths must be different; choose production with --path."
+fi
 
 command -v rsync >/dev/null || fail "Install rsync on your host (use Linux or WSL)."
 command -v ssh >/dev/null || fail "Install an OpenSSH client on your host."
@@ -78,7 +97,7 @@ case "$MODE" in
             '--include=/src/webui/templates/*.html'
             '--include=/src/webui/static/*.css' '--include=/src/webui/static/*.js'
             '--include=/scripts/' '--include=/scripts/*.sh' '--include=/scripts/*.service'
-            '--include=/scripts/configure_web.py'
+            '--include=/scripts/configure_web.py' '--include=/scripts/render_services.py'
             '--include=/requirements.txt' '--include=/requirements_web.txt' '--exclude=*'
         )
         ;;

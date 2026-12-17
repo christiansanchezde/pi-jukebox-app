@@ -5,8 +5,9 @@ Use this guide for an **already-working Pi**. For first installation use
 No OS reflash or Git checkout on the Pi is needed for an application update.
 
 **Computer** commands run in Linux/WSL, from the repository root. **Pi** commands
-run after `ssh jukebox-pi`. Examples use `/home/chris/jukebox`; adjust for your
-account. Keep your real address in local SSH config, not tracked files.
+run after `ssh jukebox-pi`. The computer's ignored `.deploy.env` holds your
+alias and paths; see [local setup](SETUP.md#save-deployment-paths-locally). It
+is never transferred to the Pi. Keep real addresses in local SSH config.
 
 ## What Deployment Does
 
@@ -15,6 +16,12 @@ account. Keep your real address in local SSH config, not tracked files.
 | `app` | Python, web HTML/CSS/JS, scripts/services, runtime requirements | Transfer music, mappings, secrets, environments, or delete files |
 | `music` | MP3/WAV/OGG/FLAC from local `music/` | Delete remote-only songs; matching names **can be overwritten** |
 | `mappings` | Local `mappings.cfg` | Merge browser edits; it **replaces** the file |
+
+After `source .deploy.env`, the SSH alias and development path are defaults.
+Use `--path "$JUKEBOX_PI_APP_DIR"` explicitly for production. Command-line options
+override the environment. The implicit development path must have a `jukebox-`
+suffix and differ from the configured production path. The script does not
+source files automatically.
 
 No mode installs packages, activates service definitions, or restarts services.
 Targets must be `/home/<user>/jukebox` or `/home/<user>/jukebox-<suffix>`.
@@ -29,8 +36,9 @@ If this is your first test run, prepare `.venv-web` using
 [Development, step 1](DEVELOPMENT.md#1-prepare-and-run-local-tests) first.
 
 ```bash
+source .deploy.env
 bash scripts/test.sh
-bash scripts/deploy.sh app --host jukebox-pi --path /home/chris/jukebox --dry-run
+bash scripts/deploy.sh app --path "$JUKEBOX_PI_APP_DIR" --dry-run
 ```
 
 Review the list: only application files should appear. A preview makes no changes.
@@ -41,7 +49,7 @@ Do not proceed if tests or transfer validation fail.
 **Pi:** schedule a short outage. Stop writers before making a consistent backup:
 
 ```bash
-cd /home/chris/jukebox
+cd "$HOME/jukebox"
 sudo systemctl stop pi-jukebox.service
 # Only if the optional web service is installed:
 sudo systemctl stop pi-jukebox-web.service
@@ -72,7 +80,7 @@ music changes. If backup fails, restart the old services and stop the update.
 **Computer:**
 
 ```bash
-bash scripts/deploy.sh app --host jukebox-pi --path /home/chris/jukebox
+bash scripts/deploy.sh app --path "$JUKEBOX_PI_APP_DIR"
 ```
 
 **Expected:** the transfer completes without an rsync error. Existing Pi music,
@@ -86,12 +94,12 @@ If transfer fails, do not start partially updated code. Restore your backup firs
 **Pi:** run only the package commands for requirements that changed in this release.
 No dependency changes? Skip straight to service startup.
 
-This release updates the `setuptools` security pin. Validate installation in the
-development Pi environment first; local hardware-free tests cannot prove that
-ARM64 package installation or hardware playback succeeds.
+Validate dependency changes in the development Pi environment first. Local
+hardware-free tests cannot prove that ARM64 package installation or hardware
+playback succeeds.
 
 ```bash
-cd /home/chris/jukebox
+cd "$HOME/jukebox"
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -m pip check
 # Only if web requirements changed and the web environment already exists:
@@ -114,10 +122,89 @@ Wait a few seconds, check status again, then test one card, removal/replacement,
 and web login/upload if enabled. Check web logs with
 `journalctl -u pi-jukebox-web.service -n 50 --no-pager`.
 
-A copied `.service` file does **not** update `/etc/systemd/system/`. For a deliberate
-unit change, first back up the installed unit outside that directory, review
-user/paths, install it, run `sudo systemctl daemon-reload`, and restart that service.
-Do not reinstall units on every code deployment.
+The `.service` files in `scripts/` are **templates**, not installable units.
+An app transfer does not alter your installed units. For a deliberate unit change,
+back up the installed unit, render new copies using [Setup](SETUP.md#6-test-then-enable-startup),
+review paths, install only the unit you intend to change, then reload systemd and
+restart that service. Do not reinstall units on every code update.
+
+### Acceptance Checklist
+
+Run these checks after an update. They do not deploy code or regenerate secrets.
+The upload/card tests deliberately add test data; reboot and shutdown interrupt
+the player. Use a spare card, not an existing assignment you want to preserve.
+
+**Pi:** check the installed services and boot configuration:
+
+```bash
+systemctl status pi-jukebox.service pi-shutdown.service pi-jukebox-web.service caddy --no-pager
+systemctl is-enabled pi-jukebox.service pi-shutdown.service pi-jukebox-web.service caddy
+```
+
+Omit the web service or Caddy only if you intentionally did not install them.
+Every listed service should remain `active (running)` and report `enabled`.
+Wait 30 seconds and check again; an initial active status is not enough.
+To spot restart loops and an unmigrated root-run shutdown unit:
+
+```bash
+systemctl show pi-jukebox.service pi-shutdown.service pi-jukebox-web.service \
+    -p Id -p User -p WorkingDirectory -p NRestarts
+```
+
+The three application units should use your ordinary Pi account and intended
+application directory. Check that restart counts do not keep increasing.
+`User=root` for shutdown means the [migration](SHUTDOWN_MIGRATION.md) is pending.
+
+For either documented Caddy setup (HTTPS or opted-in HTTP), confirm Python is loopback-only:
+
+```bash
+ss -ltn 'sport = :8080'
+```
+
+**Expected:** `127.0.0.1:8080`, not a wildcard or LAN address. This checks binding,
+not router/firewall security.
+
+| Check | Action | Pass condition |
+|-------|--------|----------------|
+| HTTPS and web process | Open `https://jukebox.local/health`, using your actual configured name | No certificate warning; response is `{"ok":true}` |
+| Authentication | Open the UI in a private browser window, then sign in | Login required; correct password opens the library |
+| Existing music | Browse known folders and play a known card | Previously available songs remain and playback works |
+| Upload | Create a unique `verification` folder and upload two small songs | Both appear; uploading the same file again refuses replacement |
+| RFID and mappings | Start a scan, wait for acknowledgement, then present a spare card and save its assignment | Fresh ID captured and saved; remove and re-present to play |
+| Playback | Remove the card, then present it again | Removal stops sound; replacement advances to the next song |
+| Persistence | Reboot, reopen the UI, and repeat a card test | Services restart automatically; songs and assignments remain |
+
+`/health` checks the web process only; it does not prove RFID, audio, or GPIO work.
+Card assignment changes `mappings.cfg`, not the physical card UID.
+For [opted-in trusted-LAN HTTP](LAN_ACCESS.md#optional-http-on-a-trusted-lan),
+use the configured `http://` URL for the connection check. Expect an unencrypted
+connection and the browser's “Not secure” label, not HTTPS certificate validation.
+Follow [Web UI](WEB_UI.md#3-upload-a-song-and-assign-a-card) for scan details and
+[HTTPS setup](LAN_ACCESS.md#5-trust-the-local-certificate-on-windows) for CA trust.
+If using an SSH tunnel instead, test `http://localhost:8080/health` through it.
+
+Only when earlier checks pass and an interruption is acceptable:
+
+```bash
+sudo systemctl reboot
+```
+
+SSH disconnects. Reconnect after the Pi returns and repeat the service checks.
+Test the physical shutdown button last: it intentionally powers off the Pi.
+Restore power before further checks.
+
+If a check fails, do not redeploy blindly. Inspect the affected service's journal:
+
+```bash
+sudo journalctl -b -u pi-jukebox.service -u pi-shutdown.service \
+    -u pi-jukebox-web.service -u caddy -n 80 --no-pager
+free -h
+df -h "$HOME/jukebox"
+```
+
+Redact addresses and local settings before sharing logs. Never share `.web.env`
+or identifying screenshots. Passing these checks is a smoke test, not a complete
+security audit or a guarantee against later failures.
 
 ## 5. Roll Back If Validation Fails
 
@@ -127,9 +214,9 @@ Do not reinstall units on every code deployment.
 sudo systemctl stop pi-jukebox.service
 # Only if installed:
 sudo systemctl stop pi-jukebox-web.service
-cd /home/chris/jukebox
+cd "$HOME/jukebox"
 # Replace BACKUP_TIMESTAMP with your saved filename.
-tar -xzf "$HOME/jukebox-backup-BACKUP_TIMESTAMP.tar.gz" -C /home/chris/jukebox
+tar -xzf "$HOME/jukebox-backup-BACKUP_TIMESTAMP.tar.gz" -C "$HOME/jukebox"
 sudo systemctl start pi-jukebox.service
 # Only if it was installed before the update:
 sudo systemctl start pi-jukebox-web.service
@@ -151,4 +238,7 @@ unintentionally with an old computer copy.
 
 Optional VS Code tasks come from `.vscode-template/tasks.json`. Copy or merge
 into ignored `.vscode/tasks.json`; use **Tasks: Run Task**. Preview is the default,
-and the target defaults to `jukebox-dev`. Remove old tasks using `--delete`.
+and each task asks for the target. Enter the development path unless you intend
+to update production. Task prompts do not automatically read `.deploy.env`;
+check their values against your local configuration. Remove old tasks using
+`--delete`.

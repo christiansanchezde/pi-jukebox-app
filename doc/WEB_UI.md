@@ -2,10 +2,16 @@
 
 The optional browser service lets you browse music folders, upload songs, read
 RFID IDs, and edit card assignments. It runs separately from playback and never
-opens GPIO/SPI devices. Start with an encrypted SSH tunnel; add HTTPS for iPad access.
+opens GPIO/SPI devices. Choose an SSH tunnel or configure HTTPS once for direct
+access from your Windows computer.
 
 **Computer** means Linux/WSL in the repository. **Pi** means your SSH session.
-Examples use `chris` and `/home/chris/jukebox`; adjust your account and service paths.
+On the Pi, commands assume `$HOME/jukebox`; adjust if you installed elsewhere.
+The computer's `.deploy.env` is not transferred to the Pi.
+
+**Already using the web UI?** Do not repeat secret generation or reinstall
+working environments. Go to [automatic startup](#4-enable-automatic-startup)
+if it is not enabled, or directly to [LAN access](LAN_ACCESS.md) if it is.
 
 ## 1. Install the Web Files Once
 
@@ -16,7 +22,7 @@ first. Do not transfer mappings just to enable the web UI.
 **Pi:**
 
 ```bash
-cd /home/chris/jukebox
+cd "$HOME/jukebox"
 python3 -m venv .venv-web
 .venv-web/bin/python -m pip install -r requirements_web.txt
 .venv-web/bin/python -m pip check
@@ -27,8 +33,8 @@ bash scripts/start-web.sh
 Choose a unique password of at least 12 characters. Configuration creation writes
 private `.web.env` with mode `600` and refuses to replace existing secrets.
 Keep this terminal open. Use small test uploads until the bounded service below
-is installed. Stop foreground playback if it already owns the reader; do not
-run a second playback process.
+is installed. Playback can keep running: the web server does not access the
+reader directly. Do not run a second playback process.
 
 **Expected:** the web server listens on **the Pi's** `127.0.0.1:8080`. This is
 intentionally not a direct LAN address. Keep passwords and settings out of Git.
@@ -78,13 +84,27 @@ Assignments saved in the browser stay on the Pi. Uploading a separate local
 
 ## 4. Enable Automatic Startup
 
-**Pi:** stop the foreground web server with Ctrl+C. Templates assume `chris`
-and `/home/chris/jukebox`; edit the web unit's `User` and paths first if different.
+**Pi:** stop the foreground web server with Ctrl+C. If the service is already
+installed, do not reinstall it merely to enable it. Check first:
 
 ```bash
-cd /home/chris/jukebox
-sudo install -m 644 scripts/pi-jukebox-web.service /etc/systemd/system/
+systemctl status pi-jukebox-web.service --no-pager
+```
+
+If the unit is **not loaded**, render and inspect it as the ordinary Pi user:
+
+```bash
+cd "$HOME/jukebox"
+UNIT_DIR=$(mktemp -d "$HOME/jukebox-units.XXXXXX")
+python3 scripts/render_services.py --output-dir "$UNIT_DIR"
+cat "$UNIT_DIR/pi-jukebox-web.service"
+sudo install -m 644 "$UNIT_DIR/pi-jukebox-web.service" /etc/systemd/system/
 sudo systemctl daemon-reload
+```
+
+Then, whether newly installed or already present:
+
+```bash
 sudo systemctl enable --now pi-jukebox-web.service
 systemctl status pi-jukebox-web.service --no-pager
 journalctl -u pi-jukebox-web.service -n 50 --no-pager
@@ -95,6 +115,18 @@ through the tunnel. The web unit runs unprivileged, bounds temporary upload stor
 to 320 MiB RAM, limits memory to 384 MiB, and disables swap for this process.
 Concurrent large requests may exhaust those limits; retry smaller batches. Validate
 these protections on your hardware before relying on them.
+
+The size limits are ceilings, **not memory preallocated at startup**. Actual RAM
+usage varies; measure it on your Pi instead of assuming a number:
+
+```bash
+systemctl status pi-jukebox-web.service --no-pager
+free -h
+```
+
+Look for `Memory:` while idle and during a small upload. Caddy, if installed for
+HTTPS, is a second always-running process; check `systemctl status caddy --no-pager`
+too. The limits apply to the systemd web service, not a foreground test process.
 
 Later code updates use [Deployment](DEPLOYMENT.md), not repeated secret generation
 or service installation. `Unit ... not loaded` means the unit has not been installed.
@@ -115,74 +147,18 @@ or service installation. `Unit ... not loaded` means the unit has not been insta
 For WSL preview use a clone in the Linux filesystem, not a Windows mount without
 permission metadata. See [Development](DEVELOPMENT.md).
 
-## 6. Optional HTTPS for Computers and iPads
+## 6. Direct HTTPS on Your Local Network
 
-An iPad cannot use your computer's `localhost` tunnel URL. Use Caddy for encrypted
-LAN access; Python stays on loopback. Choose a hostname resolvable by **every**
-client, or a stable LAN address. Do not expose the service through router port forwarding.
+Once configured, open the Pi's HTTPS hostname directly in Windows: no SSH tunnel
+or development checkout is needed for daily use. Follow the step-by-step
+[Windows LAN access guide](LAN_ACCESS.md) for hostname resolution, Caddy, certificate
+trust, testing, and rollback. The same approach can be used by an iPad, but each
+device needs to trust the local certificate authority separately.
 
-**Pi:**
-
-```bash
-sudo apt-get install -y caddy
-cd /home/chris/jukebox
-nano .web.env
-```
-
-Keep your existing password hash/session secret. Set these non-secret options,
-using your actual hostname locally instead of the example `jukebox.local`:
-
-```bash
-JUKEBOX_WEB_BIND=127.0.0.1
-JUKEBOX_WEB_ALLOWED_HOSTS=localhost,127.0.0.1,jukebox.local
-JUKEBOX_WEB_SECURE_COOKIE=1
-JUKEBOX_WEB_TRUST_PROXY=1
-JUKEBOX_WEB_ALLOW_HTTP_LAN=0
-```
-
-Merge [Caddyfile.example](Caddyfile.example) into `/etc/caddy/Caddyfile`; use the
-same hostname/address there. The example does not create DNS/mDNS records.
-
-```bash
-sudo caddy validate --config /etc/caddy/Caddyfile
-sudo systemctl restart pi-jukebox-web.service
-sudo systemctl restart caddy
-```
-
-### Trust the Public Certificate
-
-Caddy's `tls internal` uses a local certificate authority. Each client must trust
-its **public root certificate**; never distribute `root.key` or another private key.
-On the Pi, locate the public certificate:
-
-```bash
-sudo find /var/lib/caddy -type f -name root.crt
-```
-
-Copy that file to your home folder so it can be downloaded over SSH. A common path
-is shown below; replace it with the path returned by `find` if different:
-
-```bash
-sudo install -m 644 /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt \
-    "$HOME/jukebox-root.crt"
-```
-
-**Computer:** download this public certificate only:
-
-```bash
-scp jukebox-pi:/home/chris/jukebox-root.crt ./jukebox-root.crt
-```
-
-Import it into the trusted-root store used by your computer/browser. Transfer the
-public certificate securely to the iPad, install its profile, then enable full trust
-under **Settings > General > About > Certificate Trust Settings**, following
-[Apple's instructions](https://support.apple.com/en-us/102390).
-
-Open `https://jukebox.local` (or your configured address) on each client.
-**Expected:** no certificate warning and successful login. Never permanently
-bypass warnings. In HTTPS mode, use this HTTPS URL: secure cookies do not work
-through the original plain-HTTP tunnel URL.
-
-For other certificate options, see [Caddy's HTTPS guide](https://caddyserver.com/docs/automatic-https).
-Direct LAN HTTP requires explicit insecure opt-in and is not the recommended setup.
-Redact addresses, filenames, settings, and image metadata before sharing screenshots.
+For access from trusted home PCs without installing certificates, the guide also
+documents [explicitly opted-in HTTP](LAN_ACCESS.md#optional-http-on-a-trusted-lan)
+through Caddy, with Python still bound to loopback.
+Direct HTTP transmits your password, session cookies, and uploads in plaintext.
+A Wi-Fi password and web login do not provide end-to-end encryption; prefer HTTPS
+or the SSH tunnel.
+Never forward the web service through your router to the public internet.

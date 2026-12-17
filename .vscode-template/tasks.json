@@ -99,8 +99,7 @@
         {
             "id": "remoteDirectory",
             "type": "promptString",
-            "description": "Application directory; production updates require an explicit choice",
-            "default": "/home/chris/jukebox-dev"
+            "description": "Application directory on the Pi (for example /home/piuser/jukebox-dev); production updates require an explicit choice"
         }
     ]
 }

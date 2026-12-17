@@ -276,6 +276,25 @@ class WebTests(unittest.TestCase):
         with patch.dict(os.environ, {"JUKEBOX_WEB_TRUST_PROXY": "1", "JUKEBOX_WEB_SECURE_COOKIE": "1"}, clear=True):
             self.assertEqual(server_options()["trusted_proxy"], "127.0.0.1")
 
+    def test_documented_http_settings_keep_loopback_and_ignore_proxy_headers(self):
+        env = {
+            "JUKEBOX_WEB_BIND": "127.0.0.1",
+            "JUKEBOX_WEB_SECURE_COOKIE": "0",
+            "JUKEBOX_WEB_TRUST_PROXY": "0",
+            "JUKEBOX_WEB_ALLOW_HTTP_LAN": "1",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            options = server_options()
+            self.assertEqual(options["host"], "127.0.0.1")
+            self.assertNotIn("trusted_proxy", options)
+            self.assertNotIn("trusted_proxy_headers", options)
+            self.assertTrue(options["clear_untrusted_proxy_headers"])
+            from waitress.adjustments import Adjustments
+            self.assertEqual(Adjustments(**options).threads, 4)
+        with patch.dict(os.environ, {**env, "JUKEBOX_WEB_TRUST_PROXY": "1"}, clear=True):
+            with self.assertRaises(ValueError):
+                server_options()
+
 
 if __name__ == "__main__":
     unittest.main()

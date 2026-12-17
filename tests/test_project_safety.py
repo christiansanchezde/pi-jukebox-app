@@ -18,6 +18,15 @@ class PublicConfigurationTests(unittest.TestCase):
         self.assertEqual(values, {"A1B2C3D4": "001"})
         self.assertEqual(default, "default")
 
+    def test_https_example_uses_tls_and_requires_a_specific_lan(self):
+        caddy = (ROOT / "doc/Caddyfile.example").read_text(encoding="utf-8")
+        self.assertIn("tls internal", caddy)
+        # TEST-NET-1 is deliberately nonlocal; the operator must configure the LAN.
+        self.assertIn("@not_lan not remote_ip 192.0.2.0/24", caddy)
+        self.assertIn("respond @not_lan 403", caddy)
+        self.assertIn("reverse_proxy 127.0.0.1:8080", caddy)
+        self.assertNotIn("remote_ip private_ranges", caddy)
+
     @unittest.skipUnless(shutil.which("git"), "Requires Git")
     def test_local_files_are_ignored_but_example_is_not(self):
         # An isolated repository checks the published rules, not local excludes.
