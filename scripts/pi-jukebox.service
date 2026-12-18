@@ -3,11 +3,12 @@ Description=Pi Jukebox RFID Application
 After=network.target sound.target
 
 [Service]
+# Template: render with scripts/render_services.py before installing.
 Type=simple
-User=chris
-WorkingDirectory=/home/chris/jukebox
+User=@JUKEBOX_USER@
+WorkingDirectory=@JUKEBOX_PATH@
 # Execute our dynamic bash script
-ExecStart=/bin/bash /home/chris/jukebox/scripts/start.sh
+ExecStart=/bin/bash @JUKEBOX_PATH@/scripts/start.sh
 Restart=always
 RestartSec=5
 

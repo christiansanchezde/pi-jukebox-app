@@ -3,11 +3,12 @@ Description=Pi Jukebox Hardware Shutdown Button
 After=multi-user.target
 
 [Service]
+# Template: render with scripts/render_services.py before installing.
 Type=simple
-User=root
-WorkingDirectory=/home/chris/jukebox
+User=@JUKEBOX_USER@
+WorkingDirectory=@JUKEBOX_PATH@
 # Point directly to the virtual environment's Python and the script
-ExecStart=/home/chris/jukebox/.venv/bin/python /home/chris/jukebox/src/shutdown.py
+ExecStart=@JUKEBOX_PATH@/.venv/bin/python @JUKEBOX_PATH@/src/shutdown.py
 Restart=always
 RestartSec=5
 

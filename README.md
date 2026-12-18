@@ -1,52 +1,146 @@
-# The Jukebox Project: An Embedded Audio Appliance
+# Pi Jukebox
 
-**A production-grade, RFID-controlled music player for children, built on modern Raspberry Pi OS.**
+[![Tests and secret scan](https://github.com/christiansanchezde/pi-jukebox-app/actions/workflows/ci.yml/badge.svg)](https://github.com/christiansanchezde/pi-jukebox-app/actions/workflows/ci.yml)
+[![Python CI: 3.10 and 3.13](https://img.shields.io/badge/Python%20CI-3.10%20%7C%203.13-blue)](doc/DEVELOPMENT.md)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
-<img src="./doc/img/Jukebox.jpg" alt="Jukebox" width="80%"/>
+A screen-free music player for children: present an RFID card to play a folder,
+remove it to stop, and present it again to play the next track. An optional,
+password-protected web UI lets a caregiver manage music and card assignments.
 
-*Figure 1: Jukebox*
+## Web UI Preview
 
----
+**Music library:** browse numbered folders by their friendly titles, upload
+songs, and preview audio on your computer without interrupting the Pi's player.
 
-## 📑 Table of Contents
-* [📖 The Story](#-the-story)
-* [🎮 How It Works](#-how-it-works)
-* [🏗️ Architecture Summary](#-architecture-summary) (Full details in [`doc/architecture.md`](./doc/ARCHITECTURE.md))
-* [🚀 Setup & Deployment](#-setup--deployment) (Full guide in [`doc/setup.md`](./doc/SETUP.md))
-* [📂 Resources (Schematics & 3D Case)](#-resources)
+![Jukebox web interface showing example folders and songs](doc/img/web-ui-preview.png)
 
----
+<details>
+<summary>Preview the listening-card interface</summary>
 
-## 📖 The Story
-This project started as a summer vacation experiment to build a music player for my children. Originally, it was a "vibe-coded" prototype running on a standard Raspberry Pi OS, held together by manual scripts and SD card backups.
+Read a card ID, choose its music folder, and save the assignment. Friendly
+folder titles help you choose without changing folder names or physical card IDs.
 
-While I previously migrated the entire stack to the Yocto Project to harden it into a custom OS image, the transition to Debian 13 (Trixie) and Kernel 6.12+ fundamentally changed how Linux handles hardware GPIO. This repository represents the definitive, modern refactor: it abandons deprecated legacy libraries in favor of `gpiozero` and strict Python virtual environments, delivering appliance like stability on a standard, easily updatable Raspberry Pi OS.
+![Listening-card interface showing example IDs and folder assignments](doc/img/web-ui-cards-preview.png)
 
-## 🎮 How It Works
-The user interaction is designed to be screen-free and intuitive for children:
+</details>
 
-1.  **Place a Tag:** The system reads the RFID UID and looks it up in `mappings.cfg`. If recognized, it plays the specific folder associated with that toy/card.
-2.  **Remove the Tag:** Playback stops immediately.
-3.  **Smart Resume:** If the *same* tag is placed again, the system remembers the position and plays the **next** song in the folder (cycling through the album).
-4.  **Default Mode:** If an unknown tag is used (or configured as such), the system plays from a "Random Mix" folder.
+*Both previews use synthetic data, not a personal music library or real card IDs.*
 
-## 🏗️ Architecture Summary
-*   **Hardware:** Raspberry Pi 3B + MFRC522 RFID Reader (SPI) + GPIO LEDs and Controls.
-*   **OS:** Raspberry Pi OS (Debian 13 / Trixie).
-*   **Application:** Python 3.12+ (Virtual Environment) + VLC (`cvlc`) + Systemd.
+## Get Started
 
-> 🔌 **Hardware Details:** For precise header pinouts, component wiring, and a detailed breakdown of the execution flow, please see **[doc/architecture.md](./doc/ARCHITECTURE.md)**.
+| Your goal | Guide |
+|-----------|-------|
+| Build a new jukebox and install the player | [First-time setup](doc/SETUP.md) |
+| Learn about wiring and components | [Architecture and wiring](doc/ARCHITECTURE.md) |
+| Manage songs and listening cards | [Web UI](doc/WEB_UI.md) |
+| Open the UI securely from a computer | [SSH tunnel](doc/WEB_UI.md#2-open-it-securely-on-your-computer) or [LAN access](doc/LAN_ACCESS.md) |
+| Open the web UI only when needed | [Temporary web access](doc/WEB_ACCESS.md) |
+| Update an existing Pi or roll back | [Deployment and acceptance checklist](doc/DEPLOYMENT.md) |
+| Develop locally and test on a Pi | [Development](doc/DEVELOPMENT.md) |
+| Migrate an older root-run shutdown service | [Shutdown migration](doc/SHUTDOWN_MIGRATION.md) |
 
-## 🚀 Setup & Deployment
-Deploying this project requires configuring the Pi hardware, setting up a local developer environment, and syncing normalized audio files.
+Start with **First-time setup** for a new SD card. If your Pi already works,
+do not reflash it or regenerate web secrets: use **Deployment** for code updates.
+The guides label commands by where they run and include checks before proceeding.
 
-> 🛠️ **Installation Guide:** For step-by-step instructions on setting up the target hardware, installing the Systemd services, and deploying code automatically via VS Code, please see **[doc/setup.md](./doc/SETUP.md)**.
+## Quick Launch: 15-Minute Web UI
 
-## 📂 Resources
-*   **Schematics:**
+For an **already installed web service** with configured
+[LAN access](doc/LAN_ACCESS.md). Run these commands from the repository root
+on your **Linux computer or Windows WSL**, not on the Pi.
 
-<img src="./doc/img/schematic.png" alt="Jukebox Hardware Schematic" width="80%"/>
+First configure your computer's ignored `.deploy.env` using
+[local setup](doc/SETUP.md#save-deployment-paths-locally). Each command below
+sources that trusted file to select `JUKEBOX_SSH_HOST` and `JUKEBOX_PI_APP_DIR`.
+Keep your actual account, host, and paths there, not in public documentation.
+Stop if sourcing fails or either setting is empty.
 
-*Figure 2: Jukebox Hardware Schematic*
+**Once**, select manual mode on the Pi through SSH:
 
-*   **[3D Printed Case](./doc/case)**
+```bash
+source .deploy.env &&
+ssh -t "$JUKEBOX_SSH_HOST" \
+  "cd '$JUKEBOX_PI_APP_DIR' && bash scripts/web-access.sh manual"
+```
+
+This stops the web backend and disables its startup at boot; playback is unchanged.
+If already in manual mode, skip this step.
+
+**Each time**, load your settings and open a window:
+
+```bash
+source .deploy.env &&
+ssh -t "$JUKEBOX_SSH_HOST" \
+  "cd '$JUKEBOX_PI_APP_DIR' && bash scripts/web-access.sh open 15 --health-host \"\$(hostname).local\""
+```
+
+- Enter your Pi account's sudo password if prompted. Wait for **Web health check passed**.
+- Open your configured LAN address, for example `http://jukebox.local` for
+  opted-in HTTP or `https://jukebox.local` for HTTPS, and sign in.
+- The host and application path come from your computer's `.deploy.env`.
+  The escaped `\$(hostname)` runs on the Pi; its `.local` name must be allowed
+  by the web configuration. Use your configured name if different.
+- The backend stops automatically after the timed window, with additional
+  startup/shutdown time possible. Logging out of SSH does **not** close it early.
+
+No Python environment activation is needed. The installed service uses the
+Pi's `.venv-web` and loads its private `.web.env`; do not source that file on
+your computer.
+
+Save edits and finish uploads before expiry. To close early from your computer:
+
+```bash
+source .deploy.env &&
+ssh -t "$JUKEBOX_SSH_HOST" \
+  "cd '$JUKEBOX_PI_APP_DIR' && bash scripts/web-access.sh close"
+```
+
+Playback and Caddy stay running. HTTP remains unencrypted. See
+[Temporary web access](doc/WEB_ACCESS.md) for status checks and troubleshooting.
+
+## Platform
+
+The target is **Raspberry Pi OS Lite 64-bit, Debian 13 / Trixie, ARM64, and
+Python 3.13**; the reference board is a Pi 3B. A reader, LEDs, shutdown button, speakers,
+microSD card, and suitable power supply are needed; see the wiring guide.
+Validate OS and dependency upgrades before applying them to a working player.
+See the [finished jukebox](doc/img/Jukebox.jpg) and [printable case files](doc/case).
+
+## Clone and Test
+
+On a **Linux computer or Windows WSL**:
+
+```bash
+git clone https://github.com/christiansanchezde/pi-jukebox-app.git
+cd pi-jukebox-app
+```
+
+Follow [Development](doc/DEVELOPMENT.md) to install test dependencies, then run:
+
+```bash
+bash scripts/test.sh
+```
+
+CI runs the hardware-free tests on Python 3.10 and 3.13 and scans for secrets.
+RFID, GPIO, speakers, browser playback, and actual Pi deployment still require
+manual testing. A status badge reflects the workflow result, not a security audit.
+
+## Music and Privacy
+
+A fresh clone contains no music or personal settings. Songs live in `music/`;
+for example, card mapping `A1B2C3D4=001` points to `music/001/`. Optional folder
+titles and descriptions do not change the folder name or card mapping.
+
+An application deployment does **not** delete music or replace mappings,
+folder metadata, or credentials. Music and mappings have separate, explicit
+transfer modes; matching music can be overwritten and a mapping transfer
+replaces the destination file. See [Deployment](doc/DEPLOYMENT.md).
+
+An SSH tunnel or HTTPS protects web traffic. Optional trusted-LAN HTTP is
+unencrypted: passwords, session cookies, and uploads can be intercepted or
+altered. A temporary [maintenance window](doc/WEB_ACCESS.md) reduces exposure
+time, but does not encrypt HTTP. Do not expose the service to the internet.
+
+Keep credentials, audio, personal configuration, and identifying screenshots out
+of Git; see [Security and sharing](doc/SECURITY.md).

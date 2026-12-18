@@ -1,0 +1,29 @@
+[Unit]
+Description=Pi Jukebox Library Web UI
+After=network.target
+
+[Service]
+# Template: render with scripts/render_services.py before installing.
+Type=simple
+User=@JUKEBOX_USER@
+WorkingDirectory=@JUKEBOX_PATH@
+ExecStart=/bin/bash @JUKEBOX_PATH@/scripts/start-web.sh
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+# Request buffering must not fill the SD card before Flask can reject an upload.
+TemporaryFileSystem=/tmp:rw,nosuid,nodev,noexec,size=320M
+Environment=TMPDIR=/tmp
+# Bound buffered requests and their RAM-backed temporary files to this service.
+MemoryMax=384M
+MemorySwapMax=0
+OOMPolicy=stop
+ProtectSystem=strict
+ReadWritePaths=@JUKEBOX_PATH@
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+
+[Install]
+WantedBy=multi-user.target

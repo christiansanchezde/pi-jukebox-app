@@ -219,9 +219,39 @@ __marimo__/
 
 # Jukebox specific
 music/
-!music/demo.*
 *.log
+*.log.*
 playback.log
 
 backups/
 .venv-host/
+.venv-web/
+.runtime/
+.web.env
+.web.env.*
+.mappings.lock
+.library-metadata.json
+.library-metadata.json.*
+.library-metadata.lock
+
+# Device-specific configuration and private material (examples stay publishable)
+/mappings.cfg
+.env.*
+.deploy.env
+.deploy.env.*
+config.env
+*.db
+*.sqlite
+*.sqlite3
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+*.pub
+*.har
+id_rsa*
+id_ed25519*
+/.audit/
+/screenshots/

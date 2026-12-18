@@ -1,0 +1,4 @@
+# Synthetic examples only: replace A1B2C3D4 with your card's hexadecimal ID.
+# Folder names are relative to music/. Create these folders and add your audio.
+A1B2C3D4=001
+DEFAULT=default

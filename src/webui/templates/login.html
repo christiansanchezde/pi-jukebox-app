@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Sign in · Pi Jukebox</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body class="login-page">
+    <main class="login-shell">
+        <div class="login-brand brand"><span class="brand-mark" aria-hidden="true"><span></span></span><span><strong>pi jukebox</strong><small>Little songs. Big smiles.</small></span></div>
+        <div class="login-card">
+            <p class="eyebrow">PARENT &amp; CAREGIVER AREA</p>
+            <h1>Welcome, grown-ups<span class="heading-dot">.</span></h1>
+            <p class="intro">Sign in to manage songs, folders, and listening cards.</p>
+            {% if error %}
+            <div class="notice notice-error" role="alert">{{ error }}</div>
+            {% endif %}
+            <form action="/login" method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <label for="password">Web UI password</label>
+                <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+                <button class="button button-primary login-submit" type="submit">Sign in <span aria-hidden="true">→</span></button>
+            </form>
+        </div>
+        <p class="login-footer">A LITTLE MUSIC, MADE PERSONAL <span aria-hidden="true">♫</span></p>
+    </main>
+</body>
+</html>
