@@ -7,6 +7,12 @@
         folders: [],
         selected: null,
         libraryLoaded: false,
+        metadataRevision: null,
+        metadataFolder: null,
+        metadataEditRevision: null,
+        metadataReviewRevision: null,
+        metadataBusy: false,
+        metadataNeedsReview: false,
         mappings: {},
         defaultFolder: null,
         revision: null,
@@ -37,6 +43,7 @@
     }
 
     function signInAgain() {
+        stopAudio();
         window.location.assign("/login");
     }
 
@@ -147,10 +154,62 @@
         return state.folders.find((folder) => folder.name === state.selected);
     }
 
+    function folderLabel(name) {
+        const folder = state.folders.find((item) => item.name === name);
+        return folder && folder.displayName !== name
+            ? `${folder.displayName} (Folder ${name})`
+            : `Folder ${name}`;
+    }
+
+    let audioGeneration = 0;
+    function stopAudio() {
+        audioGeneration += 1;
+        const player = $("audio-player");
+        player.pause();
+        if (player.hasAttribute("src")) {
+            player.removeAttribute("src");
+            player.load();
+        }
+        $("audio-preview").hidden = true;
+        $("audio-error").hidden = true;
+        $("audio-title").textContent = "";
+    }
+
+    function showAudioError() {
+        $("audio-error").textContent = "This song could not be played on this computer. The file, connection, or browser audio format may be unavailable.";
+        $("audio-error").hidden = false;
+    }
+
+    function playOnComputer(folder, track) {
+        stopAudio();
+        const player = $("audio-player");
+        const generation = audioGeneration;
+        $("audio-title").textContent = track.name;
+        $("audio-preview").hidden = false;
+        player.src = `/api/audio/${encodeURIComponent(folder.name)}/${encodeURIComponent(track.name)}`;
+        const result = player.play();
+        if (result && typeof result.catch === "function") {
+            result.catch((error) => {
+                if (generation !== audioGeneration || !player.hasAttribute("src")) return;
+                if (error.name === "NotAllowedError") {
+                    $("audio-error").textContent = "Your browser paused playback. Use the audio controls to start the song.";
+                    $("audio-error").hidden = false;
+                } else {
+                    showAudioError();
+                }
+            });
+        }
+    }
+
     function renderLibrary() {
+        const focused = document.activeElement;
+        const focusedFolder = focused && focused.classList.contains("folder-item") ? focused.dataset.folder : null;
+        const focusedTrack = focused && focused.dataset.previewTrack;
         const query = $("library-search").value.trim().toLocaleLowerCase();
+        const matchesFolder = (folder) =>
+            [folder.name, folder.displayName, folder.description].some((text) => text.toLocaleLowerCase().includes(query));
         const visible = state.folders.filter((folder) =>
-            folder.name.toLocaleLowerCase().includes(query) ||
+            matchesFolder(folder) ||
             folder.tracks.some((track) => track.name.toLocaleLowerCase().includes(query))
         );
         const folderList = $("folder-list");
@@ -160,6 +219,7 @@
         $("track-count").textContent = state.folders.reduce((total, folder) => total + folder.tracks.length, 0);
         $("open-upload").disabled = !state.libraryLoaded || state.folders.length === 0;
         $("folder-upload").disabled = !state.libraryLoaded || !selectedFolder();
+        $("edit-folder-details").disabled = !state.libraryLoaded || !selectedFolder() || state.metadataRevision === null;
 
         if (!visible.length) {
             folderList.append(el("p", "empty-small", query ? "No folders or songs match your search." : "No folders yet. Create one to get started."));
@@ -167,12 +227,20 @@
         visible.forEach((folder) => {
             const button = el("button", "folder-item");
             button.type = "button";
+            button.dataset.folder = folder.name;
+            button.setAttribute("aria-controls", "selected-folder");
             if (folder.name === state.selected) button.setAttribute("aria-current", "true");
             const icon = el("span", "folder-symbol", "▤");
             icon.setAttribute("aria-hidden", "true");
-            button.append(icon, el("span", "folder-name", folder.name), el("span", "folder-number", String(folder.tracks.length)));
-            button.setAttribute("aria-label", `${folder.name}, ${folder.tracks.length} ${folder.tracks.length === 1 ? "song" : "songs"}`);
+            const count = Object.values(state.mappings).filter((value) => value === folder.name).length;
+            const cardText = state.mappingsLoaded ? `${count} ${count === 1 ? "card" : "cards"}` : "cards unavailable";
+            const folderMeta = `Folder ${folder.name} · ${folder.tracks.length} ${folder.tracks.length === 1 ? "song" : "songs"} · ${cardText}`;
+            button.append(icon, el("strong", "folder-name", folder.displayName));
+            if (folder.description) button.append(el("span", "folder-description", folder.description));
+            button.append(el("span", "folder-number", folderMeta));
+            button.setAttribute("aria-label", `${folder.displayName}, ${folderMeta}${folder.description ? `, ${folder.description}` : ""}`);
             button.addEventListener("click", () => {
+                if (state.selected !== folder.name) stopAudio();
                 state.selected = folder.name;
                 renderLibrary();
                 const selected = folderList.querySelector('[aria-current="true"]');
@@ -187,12 +255,15 @@
         if (!folder) {
             $("selected-folder").textContent = "Choose a folder";
             $("selected-summary").textContent = "Your songs will appear here.";
+            $("selected-description").hidden = true;
             list.append(emptyState("Nothing selected yet", "Choose a folder to see the songs inside."));
             return;
         }
-        $("selected-folder").textContent = folder.name;
-        $("selected-summary").textContent = `${folder.tracks.length} ${folder.tracks.length === 1 ? "song" : "songs"}`;
-        const tracks = query && !folder.name.toLocaleLowerCase().includes(query)
+        $("selected-folder").textContent = folder.displayName;
+        $("selected-summary").textContent = `Folder ${folder.name} · ${folder.tracks.length} ${folder.tracks.length === 1 ? "song" : "songs"}`;
+        $("selected-description").textContent = folder.description;
+        $("selected-description").hidden = !folder.description;
+        const tracks = query && !matchesFolder(folder)
             ? folder.tracks.filter((track) => track.name.toLocaleLowerCase().includes(query))
             : folder.tracks;
         if (!tracks.length) {
@@ -202,9 +273,21 @@
             const row = el("div", "track-row");
             const icon = el("span", "track-icon", "♫");
             icon.setAttribute("aria-hidden", "true");
-            row.append(el("span", "track-number", String(index + 1).padStart(2, "0")), icon, el("span", "track-name", track.name), el("span", "track-size", formatBytes(track.bytes)));
+            const play = el("button", "button button-secondary button-small", "Play on this computer");
+            play.type = "button";
+            play.dataset.previewTrack = track.name;
+            play.setAttribute("aria-label", `Play ${track.name} on this computer`);
+            play.addEventListener("click", () => playOnComputer(folder, track));
+            row.append(el("span", "track-number", String(index + 1).padStart(2, "0")), icon, el("span", "track-name", track.name), el("span", "track-size", formatBytes(track.bytes)), play);
             list.append(row);
         });
+        if (focusedFolder) {
+            const match = Array.from(folderList.querySelectorAll(".folder-item")).find((button) => button.dataset.folder === focusedFolder);
+            if (match) match.focus();
+        } else if (focusedTrack) {
+            const match = Array.from(list.querySelectorAll("[data-preview-track]")).find((button) => button.dataset.previewTrack === focusedTrack);
+            if (match) match.focus();
+        }
     }
 
     function updateFolderOptions(select, preferred) {
@@ -214,7 +297,7 @@
         placeholder.value = "";
         select.append(placeholder);
         state.folders.forEach((folder) => {
-            const option = el("option", "", folder.name);
+            const option = el("option", "", folderLabel(folder.name));
             option.value = folder.name;
             select.append(option);
         });
@@ -234,13 +317,37 @@
         updateMappingControls();
     }
 
+    let libraryLoadSequence = 0;
     async function loadLibrary() {
+        const sequence = ++libraryLoadSequence;
         try {
             const data = await api("/api/library");
+            if (sequence !== libraryLoadSequence) return false;
             state.folders = Array.isArray(data.folders) ? data.folders.map((folder) => ({
                 name: String(folder.name),
+                displayName: typeof folder.display_name === "string" && folder.display_name.trim() ? folder.display_name : String(folder.name),
+                description: typeof folder.description === "string" ? folder.description : "",
                 tracks: Array.isArray(folder.tracks) ? folder.tracks.map((track) => ({ name: String(track.name), bytes: track.bytes })) : [],
             })) : [];
+            state.metadataRevision = typeof data.metadata_revision === "string" && /^[0-9a-f]{64}$/i.test(data.metadata_revision)
+                ? data.metadata_revision : null;
+            const warning = typeof data.metadata_warning === "string" && data.metadata_warning
+                ? data.metadata_warning
+                : state.metadataRevision === null ? "Folder details are unavailable. You can still browse and use the library." : "";
+            $("metadata-warning").textContent = warning;
+            $("metadata-warning").hidden = !warning;
+            if ($("metadata-dialog").open && state.metadataRevision === null) {
+                state.metadataNeedsReview = true;
+                state.metadataEditRevision = null;
+                state.metadataReviewRevision = null;
+                $("metadata-conflict").hidden = false;
+                $("metadata-latest-title").textContent = "Unavailable";
+                $("metadata-latest-description").textContent = "Unavailable";
+                $("metadata-refresh").hidden = false;
+                $("metadata-review").hidden = true;
+                showMetadataError("Folder details are unavailable. Your edits are still here; refresh the latest details before saving.");
+            }
+            if ($("metadata-dialog").open) setMetadataBusy(state.metadataBusy);
             state.libraryLoaded = true;
             state.allowedExtensions = Array.isArray(data.allowed_extensions) ? data.allowed_extensions.map((ext) => String(ext).toLowerCase().replace(/^\./, "")) : [];
             state.maxUploadBytes = Number.isFinite(Number(data.max_upload_bytes)) && Number(data.max_upload_bytes) > 0 ? Number(data.max_upload_bytes) : null;
@@ -248,14 +355,20 @@
             const formatText = state.allowedExtensions.length ? state.allowedExtensions.map((ext) => `.${ext}`).join(", ") : "Audio files";
             $("upload-files").accept = state.allowedExtensions.map((ext) => `.${ext}`).join(",");
             $("upload-restrictions").textContent = `${formatText}${state.maxUploadBytes ? ` · Up to ${formatBytes(state.maxUploadBytes)} per file` : ""} · 25 files and 128 MiB per request, including upload overhead`;
-            if (!selectedFolder()) state.selected = state.folders.length ? state.folders[0].name : null;
+            if (!selectedFolder()) {
+                stopAudio();
+                state.selected = state.folders.length ? state.folders[0].name : null;
+            }
             renderLibrary();
             syncFolderOptions();
+            if (state.mappingsLoaded) renderMappings();
             markConnection("library", false);
+            return true;
         } catch (error) {
-            if (error.status === 401) return;
+            if (sequence !== libraryLoadSequence || error.status === 401) return false;
             markConnection("library", true);
             if (!state.libraryLoaded) $("folder-list").replaceChildren(el("p", "empty-small", "Could not load the library. Use Refresh to try again."));
+            return false;
         }
     }
 
@@ -278,7 +391,7 @@
         entries.forEach(([uid, folder]) => {
             const row = el("div", "mapping-row");
             const uidNode = el("span", "mapping-uid", uid);
-            const folderNode = el("span", "mapping-folder", `→ ${folder}`);
+            const folderNode = el("span", "mapping-folder", `→ ${folderLabel(folder)}`);
             const actions = el("div", "mapping-actions");
             const edit = el("button", "button button-quiet button-small", "Edit");
             edit.type = "button";
@@ -315,6 +428,7 @@
             state.revision = data.revision;
             state.mappingsLoaded = true;
             renderMappings();
+            if (state.libraryLoaded) renderLibrary();
             markConnection("mappings", false);
         } catch (error) {
             if (sequence !== mappingLoadSequence || error.status === 401) return;
@@ -356,8 +470,8 @@
         state.removeUid = uid;
         $("remove-title").textContent = uid === "DEFAULT" ? "Clear default folder?" : "Remove assignment?";
         $("remove-description").textContent = uid === "DEFAULT"
-            ? `Remove ${folder} as the default folder? The folder and its songs will stay.`
-            : `Remove the assignment from card ${uid} to ${folder}? The card and songs will stay unchanged.`;
+            ? `Remove ${folderLabel(folder)} as the default folder? The folder and its songs will stay.`
+            : `Remove the assignment from card ${uid} to ${folderLabel(folder)}? The card and songs will stay unchanged.`;
         $("remove-confirm").textContent = uid === "DEFAULT" ? "Clear default" : "Remove assignment";
         $("remove-dialog").showModal();
     }
@@ -594,6 +708,7 @@
                 $("upload-dialog").close();
                 state.files = [];
                 renderFiles();
+                if (state.selected !== folder) stopAudio();
                 state.selected = folder;
                 await loadLibrary();
                 const count = Array.isArray(data.uploaded) ? data.uploaded.length : null;
@@ -613,6 +728,143 @@
         request.addEventListener("timeout", uncertainUpload);
         request.send(form);
     }
+
+    function showTab(id, focusPanel = false) {
+        const previous = document.querySelector('.nav-tab[aria-selected="true"]');
+        const next = $(id + "-tab");
+        if (previous !== next) stopAudio();
+        ["library", "tags"].forEach((name) => {
+            const selected = name === id;
+            const tab = $(name + "-tab");
+            tab.setAttribute("aria-selected", String(selected));
+            tab.tabIndex = selected ? 0 : -1;
+            $(name).hidden = !selected;
+        });
+        if (focusPanel) $(id).focus();
+    }
+
+    const tabs = [$("library-tab"), $("tags-tab")];
+    tabs.forEach((tab, index) => {
+        tab.addEventListener("click", () => showTab(index === 0 ? "library" : "tags"));
+        tab.addEventListener("keydown", (event) => {
+            if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+            event.preventDefault();
+            const next = event.key === "Home" ? 0 : event.key === "End" ? 1 : 1 - index;
+            showTab(next === 0 ? "library" : "tags");
+            tabs[next].focus();
+        });
+    });
+    if (window.location.hash === "#tags") showTab("tags");
+    document.querySelectorAll('form[action="/logout"]').forEach((form) => {
+        form.addEventListener("submit", stopAudio);
+    });
+    window.addEventListener("pagehide", stopAudio);
+    $("audio-player").addEventListener("error", () => {
+        if ($("audio-player").hasAttribute("src") && !$("audio-preview").hidden) showAudioError();
+    });
+
+    function setMetadataBusy(busy) {
+        state.metadataBusy = busy;
+        $("metadata-title").disabled = busy;
+        $("metadata-description").disabled = busy;
+        $("metadata-cancel").disabled = busy;
+        $("metadata-dialog").querySelector(".dialog-close").disabled = busy;
+        $("metadata-refresh").disabled = busy;
+        $("metadata-review").disabled = busy || state.metadataRevision === null || state.metadataReviewRevision === null;
+        $("metadata-save").disabled = busy || state.metadataRevision === null || state.metadataNeedsReview || state.metadataEditRevision === null;
+    }
+
+    function showMetadataError(text) {
+        $("metadata-error").textContent = text;
+        $("metadata-error").hidden = false;
+    }
+
+    async function refreshMetadataForReview() {
+        setMetadataBusy(true);
+        state.metadataReviewRevision = null;
+        $("metadata-latest-title").textContent = "Unavailable";
+        $("metadata-latest-description").textContent = "Unavailable";
+        const loaded = await loadLibrary();
+        const folder = state.folders.find((item) => item.name === state.metadataFolder);
+        if (loaded && folder && state.metadataRevision !== null) {
+            state.metadataReviewRevision = state.metadataRevision;
+            $("metadata-latest-title").textContent = folder.displayName;
+            $("metadata-latest-description").textContent = folder.description || "(none)";
+            $("metadata-error").hidden = true;
+            $("metadata-refresh").hidden = true;
+            $("metadata-review").hidden = false;
+        } else {
+            showMetadataError("Could not refresh the latest folder details. Your edits are still here; try refreshing again.");
+            $("metadata-refresh").hidden = false;
+            $("metadata-review").hidden = true;
+        }
+        setMetadataBusy(false);
+    }
+
+    $("edit-folder-details").addEventListener("click", () => {
+        const folder = selectedFolder();
+        if (!folder || state.metadataRevision === null) return;
+        state.metadataFolder = folder.name;
+        state.metadataEditRevision = state.metadataRevision;
+        state.metadataReviewRevision = null;
+        state.metadataNeedsReview = false;
+        $("metadata-folder-name").textContent = `Folder ${folder.name}`;
+        $("metadata-title").value = folder.displayName === folder.name ? "" : folder.displayName;
+        $("metadata-description").value = folder.description;
+        $("metadata-error").hidden = true;
+        $("metadata-conflict").hidden = true;
+        $("metadata-refresh").hidden = true;
+        $("metadata-review").hidden = true;
+        setMetadataBusy(false);
+        $("metadata-dialog").showModal();
+        $("metadata-title").focus();
+    });
+    $("metadata-dialog").addEventListener("cancel", (event) => {
+        if (state.metadataBusy) event.preventDefault();
+    });
+    $("metadata-refresh").addEventListener("click", () => {
+        if (!state.metadataBusy) refreshMetadataForReview();
+    });
+    $("metadata-review").addEventListener("click", () => {
+        if (state.metadataBusy || state.metadataRevision === null || state.metadataReviewRevision === null) return;
+        state.metadataEditRevision = state.metadataReviewRevision;
+        state.metadataReviewRevision = null;
+        state.metadataNeedsReview = false;
+        $("metadata-conflict").hidden = true;
+        $("metadata-error").hidden = true;
+        setMetadataBusy(false);
+        $("metadata-save").focus();
+    });
+    $("metadata-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (state.metadataBusy || state.metadataRevision === null || state.metadataNeedsReview || state.metadataEditRevision === null || !state.metadataFolder) return;
+        const name = state.metadataFolder;
+        const body = {
+            title: $("metadata-title").value,
+            description: $("metadata-description").value,
+            revision: state.metadataEditRevision,
+        };
+        $("metadata-error").hidden = true;
+        setMetadataBusy(true);
+        try {
+            await api(`/api/folders/${encodeURIComponent(name)}/metadata`, jsonRequest("POST", body));
+            if ($("metadata-dialog").open) $("metadata-dialog").close();
+            const loaded = await loadLibrary();
+            message(loaded ? `Details for Folder ${name} saved.` : `Details for Folder ${name} saved, but the library could not be refreshed.`);
+        } catch (error) {
+            if (error.status === 401) return;
+            if (error.status === 409 || error.status === 412 || error.status === 0 || (error.status >= 200 && error.status < 300)) {
+                state.metadataNeedsReview = true;
+                state.metadataEditRevision = null;
+                $("metadata-conflict").hidden = false;
+                await refreshMetadataForReview();
+            } else {
+                showMetadataError(error.message);
+            }
+        } finally {
+            setMetadataBusy(false);
+        }
+    });
 
     $("library-search").addEventListener("input", renderLibrary);
     $("refresh-button").addEventListener("click", () => {
@@ -653,6 +905,7 @@
         try {
             await api("/api/folders", jsonRequest("POST", { name }));
             if ($("folder-dialog").open) $("folder-dialog").close();
+            if (state.selected !== name) stopAudio();
             state.selected = name;
             await loadLibrary();
             message(`Folder “${name}” created.`);

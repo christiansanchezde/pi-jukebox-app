@@ -39,6 +39,7 @@ class PublicConfigurationTests(unittest.TestCase):
                 ".env.production", "config.env", "music/song.mp3", "music/demo.mp3",
                 ".runtime/reader.json", "state.sqlite3", "private.key",
                 "jukebox-root.crt", "id_ed25519.pub", "session.har",
+                ".library-metadata.json", ".library-metadata.json.backup", ".library-metadata.lock",
             ):
                 with self.subTest(path=name):
                     result = subprocess.run(

@@ -42,7 +42,7 @@ Do not run one-time setup commands again just to update a working player.
 
 ## 2. Prepare Your Computer
 
-**Computer ? Ubuntu/Debian or WSL:**
+**Computer — Ubuntu/Debian or WSL:**
 
 ```bash
 sudo apt-get update
@@ -94,7 +94,7 @@ the Pi account password means key login still needs attention.
 
 ### Save deployment paths locally
 
-**Computer ? back in the checkout:**
+**Computer — back in the checkout:**
 
 ```bash
 cp -n examples/deploy.env.example .deploy.env
@@ -107,6 +107,11 @@ ignored file. Values are examples until you change them. Never put passwords or
 keys there. Source it again in each new terminal. Only source files you trust:
 `source` executes shell commands. This file stays on your computer, not the Pi.
 `JUKEBOX_PI_USER` is a reference; the SSH alias's `User` setting controls login.
+
+Source `.deploy.env` before computer commands that use `JUKEBOX_SSH_HOST` or
+the Pi paths, including [remote web access](WEB_ACCESS.md#where-commands-run).
+It is not a Python virtual environment. Installed services use their own Pi
+environments; the web service loads the Pi's private `.web.env` automatically.
 
 ## 3. Prepare the Pi Runtime
 
@@ -136,9 +141,10 @@ Do not use `chmod -R 777` or run playback as root to bypass permissions.
 
 ## 4. Install Application Files
 
-**Computer ? preview first, then upload:**
+**Computer — preview first, then upload:**
 
 ```bash
+source .deploy.env &&
 bash scripts/deploy.sh app --path "$JUKEBOX_PI_APP_DIR" --dry-run
 bash scripts/deploy.sh app --path "$JUKEBOX_PI_APP_DIR"
 ```
@@ -146,7 +152,7 @@ bash scripts/deploy.sh app --path "$JUKEBOX_PI_APP_DIR"
 The real transfer creates the target; a preview does not. Only application files
 are uploaded. No music, mappings, credentials, or virtual environments are transferred.
 
-**Pi ? create its own Python environment:**
+**Pi — create its own Python environment:**
 
 ```bash
 cd "$HOME/jukebox"
@@ -275,6 +281,7 @@ Test the shutdown button last; it intentionally halts the board.
 |---------|--------------|
 | SSH alias does not resolve | Edit `~/.ssh/config` in the same WSL/Linux environment used for deployment |
 | SSH says permission denied | Check user, installed public key, and `IdentityFile`; do not share private keys |
+| SSH times out intermittently | Pause deployment; follow [Wi-Fi checks](LAN_ACCESS.md#intermittent-ssh-or-wi-fi) before changing SSH settings |
 | No card reads | SPI enabled, 3.3 V wiring, device access, only one reader process |
 | No sound | Audio output, volume, `cvlc`, and user audio permissions |
 | Red LED | Mapping/default folder exists and contains supported audio |

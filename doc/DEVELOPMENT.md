@@ -10,7 +10,7 @@ Python 3.10 is also tested. Do not reflash an already-working board.
 
 ## 1. Prepare and Run Local Tests
 
-**Computer ? from the repository root:**
+**Computer — from the repository root:**
 
 ```bash
 sudo apt-get update
@@ -25,9 +25,9 @@ The test script checks dependencies, Python/shell syntax, and the complete
 `unittest` suite. **Expected:** `OK`, with no skipped tests. Missing web packages
 or Linux tools are errors, not a successful partial run.
 
-Tests use temporary libraries, fake SSH, and mocked hardware. They never connect
-to your Pi or alter its music. Add regressions as `tests/test_*.py`; there is no
-coverage percentage requirement yet.
+Tests use temporary libraries, fake SSH and service commands, and mocked
+hardware. They never connect to your Pi or alter its music. Add regressions as
+`tests/test_*.py`; there is no coverage percentage requirement yet.
 
 `tests/test_documentation.py` also checks public paths/addresses, editor
 instructions, and Bash examples. It parses commands without running any setup
@@ -62,15 +62,21 @@ Open `http://localhost:8080` and use the password you chose. Reader status will
 be unavailable without playback hardware. Stop with Ctrl+C. Configuration
 creation is one-time; it refuses to overwrite an existing `.web.env`.
 
-Use synthetic assignments and a few test songs. Never link this write-enabled
-library to production music. Never commit real settings, filenames, or screenshots.
+Use synthetic assignments, optional folder details, and a few test songs. This
+preview has its own ignored `.library-metadata.json`; it must not point to
+production music or metadata. Never commit real settings, filenames, or screenshots.
+Browser audio previews play on your computer and do not require the RFID reader.
 
 ## 3. Prepare an Isolated Pi Copy
 
 **Computer:**
 
+Load your trusted local settings in each terminal before deploying; see
+[local setup](SETUP.md#save-deployment-paths-locally) if `.deploy.env` is missing.
+This selects the Pi target, not the Python environment.
+
 ```bash
-source .deploy.env
+source .deploy.env &&
 bash scripts/deploy.sh app --dry-run
 bash scripts/deploy.sh app
 ```
@@ -87,8 +93,8 @@ mkdir -p music/001
 cp -n "$HOME/jukebox/mappings.cfg" ./mappings.cfg
 ```
 
-Add independent test songs, not a production symlink. Adjust development mappings
-to those test folders. For the development web UI, prepare `.venv-web` and generate
+Add independent test songs and folder metadata, not a production symlink. Adjust
+development mappings to those test folders. For the development web UI, prepare `.venv-web` and generate
 separate secrets here, as in [Web UI](WEB_UI.md). Set its port to `8081` in the
 local `.web.env` if production already uses `8080`, then tunnel to `8081`.
 
@@ -129,8 +135,14 @@ the button halts the board.
 ## 5. Repeat, Then Release
 
 For each change: edit locally, run `bash scripts/test.sh`, preview/upload to
-`jukebox-dev`, and validate affected behavior. Stop any foreground development
-web process during its code transfer. Install changed requirements separately.
+`jukebox-dev`, and validate affected behavior. Test folder edits, preview, and
+the card workflow where relevant. Stop any foreground development web process
+during its code transfer. Install changed requirements separately.
+
+The timed web-access helper controls the installed production web unit. Do not
+assume an isolated `jukebox-dev` directory gives it an independent systemd unit:
+test its lifecycle deliberately on the Pi with the
+[temporary-access guide](WEB_ACCESS.md), after coordinating the interruption.
 
 When satisfied, follow [Deployment](DEPLOYMENT.md) for production backup,
 transfer, startup, and rollback. Code upload alone is not a complete release.

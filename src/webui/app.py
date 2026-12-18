@@ -26,6 +26,8 @@ from werkzeug.utils import secure_filename
 
 from jukebox_library import AUDIO_EXTS, MappingStore, folder_name, music_folder
 from reader_bridge import ReaderBridge
+from webui.audio import audio_response
+from webui.library_metadata import MetadataStore
 
 
 def create_app(base_dir=None, config=None):
@@ -65,11 +67,12 @@ def create_app(base_dir=None, config=None):
         raise ValueError("Do not run the write-enabled web UI with music linked to production.")
     music.mkdir(mode=0o755, exist_ok=True)
     mappings = MappingStore(root / "mappings.cfg")
+    metadata = MetadataStore(root / ".library-metadata.json")
     bridge = ReaderBridge(root)
     upload_lock = threading.RLock()
     login_lock = threading.Lock()
     attempts = {}
-    app.extensions.update(jukebox_mappings=mappings, jukebox_reader=bridge)
+    app.extensions.update(jukebox_mappings=mappings, jukebox_reader=bridge, jukebox_metadata=metadata)
 
     def csrf():
         if "csrf_token" not in session:
@@ -99,7 +102,7 @@ def create_app(base_dir=None, config=None):
     def security_headers(response):
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; script-src 'self'; style-src 'self'; "
-            "img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+            "img-src 'self' data:; media-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
         )
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
@@ -171,6 +174,7 @@ def create_app(base_dir=None, config=None):
 
     @app.get("/api/library")
     def library():
+        details, metadata_revision, metadata_warning = metadata.snapshot()
         folders = []
         for directory in sorted(music.iterdir(), key=lambda path: path.name.casefold()):
             if directory.is_symlink() or not directory.is_dir() or directory.name.startswith("."):
@@ -184,10 +188,16 @@ def create_app(base_dir=None, config=None):
                 for path in sorted(directory.iterdir(), key=lambda path: path.name.casefold())
                 if not path.is_symlink() and path.is_file() and path.suffix.lower() in AUDIO_EXTS
             ]
-            folders.append({"name": directory.name, "tracks": tracks})
+            annotation = details.get(directory.name, {})
+            folders.append({
+                "name": directory.name, "tracks": tracks,
+                "display_name": annotation.get("title") or directory.name,
+                "description": annotation.get("description", ""),
+            })
         return jsonify(
             folders=folders, free_bytes=shutil.disk_usage(music).free,
             allowed_extensions=list(AUDIO_EXTS), max_upload_bytes=app.config["MAX_FILE_BYTES"],
+            metadata_revision=metadata_revision, metadata_warning=metadata_warning,
         )
 
     def data():
@@ -207,6 +217,25 @@ def create_app(base_dir=None, config=None):
         finally:
             os.close(descriptor)
         return jsonify(name=name), 201
+
+    @app.post("/api/folders/<folder>/metadata")
+    def save_folder_metadata(folder):
+        # Metadata is small; do not apply the much larger audio-upload allowance.
+        request.max_content_length = 16 * 1024
+        directory = music_folder(music, folder)
+        if not directory.is_dir():
+            raise FileNotFoundError()
+        payload = data()
+        if set(payload) != {"title", "description", "revision"}:
+            raise ValueError("Send only title, description, and metadata revision.")
+        revision = metadata.update(
+            directory.name, payload["title"], payload["description"], payload["revision"],
+        )
+        return jsonify(ok=True, revision=revision)
+
+    @app.get("/api/audio/<folder>/<filename>")
+    def preview_audio(folder, filename):
+        return audio_response(music, folder, filename)
 
     @app.post("/api/uploads")
     def upload():

@@ -70,6 +70,7 @@ class DeploymentIntegrationTests(unittest.TestCase):
             ".git/config", ".venv/private.txt", "src/__pycache__/junk.pyc",
             "scripts/private.env", "doc/img/private.png", "music/001/new.mp3",
             ".web.env", ".deploy.env", ".runtime/reader.json", "src/webui/static/private.png",
+            ".library-metadata.json", ".library-metadata.lock",
             "src/webui/static/private.env", ".venv-web/private.txt",
         ):
             self.write(self.project / relative, "local-only data\n")
@@ -166,6 +167,7 @@ else:
             "state.db": "keep database",
             "src/old_module.py": "# no implicit deletion\n",
             ".web.env": "keep web secrets",
+            ".library-metadata.json": "keep folder titles",
             ".runtime/reader.json": "keep live telemetry",
             ".venv-web/marker": "keep web environment",
         }

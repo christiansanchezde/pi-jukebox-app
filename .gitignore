@@ -230,6 +230,9 @@ backups/
 .web.env
 .web.env.*
 .mappings.lock
+.library-metadata.json
+.library-metadata.json.*
+.library-metadata.lock
 
 # Device-specific configuration and private material (examples stay publishable)
 /mappings.cfg

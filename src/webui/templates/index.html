@@ -11,80 +11,85 @@
 </head>
 <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <div class="app-shell">
-        <aside class="sidebar" aria-label="Main navigation">
-            <a class="brand" href="#library" aria-label="Pi Jukebox, go to library">
-                <span class="brand-mark" aria-hidden="true"><span></span></span>
-                <span><strong>pi jukebox</strong><small>A little music, made personal.</small></span>
-            </a>
-            <div class="sidebar-label">YOUR JUKEBOX</div>
-            <nav class="main-nav">
-                <a href="#library"><span aria-hidden="true">♫</span> Music library</a>
-                <a href="#tags"><span aria-hidden="true">◇</span> Cards &amp; tags</a>
-            </nav>
-            <div class="sidebar-bottom">
-                <div class="sidebar-note"><span aria-hidden="true">✳</span><p>Made for little hands and big imaginations.</p></div>
-                <form action="/logout" method="post">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <button class="sidebar-logout" type="submit">Sign out <span aria-hidden="true">↗</span></button>
-                </form>
-            </div>
-        </aside>
-
-        <main id="main" class="main-content">
-            <div class="topbar">
-                <span class="topbar-title">YOUR MUSIC, YOUR WAY</span>
+    <header class="site-header">
+        <div class="container">
+            <div class="brand-row">
+                <div class="brand">
+                    <span class="brand-mark" aria-hidden="true"><span></span></span>
+                    <span><strong>pi jukebox</strong><small>Little songs. Big smiles.</small></span>
+                </div>
                 <div class="topbar-actions">
                     <span id="connection-status" class="connection-status" role="status"><span class="status-dot"></span> Connecting</span>
-                    <button id="refresh-button" class="icon-button" type="button" aria-label="Refresh library, mappings and reader" title="Refresh">↻</button>
-                    <form class="mobile-logout" action="/logout" method="post">
+                    <button id="refresh-button" class="icon-button" type="button" aria-label="Refresh library, assignments and reader" title="Refresh">↻</button>
+                    <form action="/logout" method="post">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                         <button class="button button-quiet button-small" type="submit">Sign out</button>
                     </form>
                 </div>
             </div>
-            <div id="connection-notice" class="notice notice-warning" role="status" hidden></div>
-            <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
-            <div id="error-notice" class="notice notice-error" role="alert" hidden></div>
+            <div class="nav-row">
+                <div class="tabs" role="tablist" aria-label="Jukebox sections">
+                    <button id="library-tab" class="nav-tab" type="button" role="tab" aria-selected="true" aria-controls="library" tabindex="0"><span aria-hidden="true">♫</span> Music library</button>
+                    <button id="tags-tab" class="nav-tab" type="button" role="tab" aria-selected="false" aria-controls="tags" tabindex="-1"><span aria-hidden="true">◇</span> Listening cards</button>
+                </div>
+                <span class="caregiver-label">PARENT &amp; CAREGIVER AREA</span>
+            </div>
+        </div>
+    </header>
 
-            <section id="library" class="page-section" aria-labelledby="library-title">
-                <div class="page-heading">
-                    <div><p class="eyebrow"><span></span> THE COLLECTION</p><h1 id="library-title">Your music library<span class="heading-dot">.</span></h1><p class="intro">A home for all the songs, stories, and little moments.</p></div>
-                    <button id="open-upload" class="button button-primary" type="button" disabled><span aria-hidden="true">＋</span> Upload songs</button>
-                </div>
-                <div class="overview" aria-label="Library overview">
-                    <div class="overview-item"><span class="overview-icon teal" aria-hidden="true">▤</span><span><strong id="folder-count">—</strong><small>Folders</small></span></div>
-                    <div class="overview-item"><span class="overview-icon amber" aria-hidden="true">♫</span><span><strong id="track-count">—</strong><small>Songs</small></span></div>
-                    <div class="overview-item"><span class="overview-icon sage" aria-hidden="true">◔</span><span><strong id="free-space">—</strong><small>Space available</small></span></div>
-                </div>
+    <main id="main" class="main-content container">
+        <div id="connection-notice" class="notice notice-warning" role="status" hidden></div>
+        <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+        <div id="error-notice" class="notice notice-error" role="alert" hidden></div>
+        <div id="metadata-warning" class="notice notice-warning" role="status" hidden></div>
 
-                <div class="library-heading">
-                    <div><p class="eyebrow">BROWSE THE COLLECTION</p><h2>Folders &amp; songs</h2></div>
-                    <button id="open-folder" class="button button-secondary" type="button"><span aria-hidden="true">＋</span> New folder</button>
-                </div>
-                <div class="library-panel">
-                    <div class="folder-column">
-                        <div class="panel-title-row"><h3>Folders</h3><span id="folder-count-badge" class="count-badge">0</span></div>
-                        <label class="search-box" for="library-search"><span aria-hidden="true">⌕</span><span class="sr-only">Search folders and songs</span><input id="library-search" type="search" placeholder="Search your library" autocomplete="off"></label>
-                        <div id="folder-list" class="folder-list" aria-label="Music folders"><p class="empty-small">Loading folders…</p></div>
+        <section id="library" class="page-section" role="tabpanel" aria-labelledby="library-tab" tabindex="0">
+            <div class="page-heading">
+                <div><p class="eyebrow">A LITTLE MUSIC, MADE THEIRS</p><h1 id="library-title">Make room for their favourites<span class="heading-dot">.</span></h1><p class="intro">Keep songs together in a folder, then link it to a listening card.</p></div>
+                <button id="open-upload" class="button button-primary" type="button" disabled><span aria-hidden="true">＋</span> Upload songs</button>
+            </div>
+            <div class="overview" aria-label="Library overview">
+                <span><strong id="folder-count">—</strong> folders</span>
+                <span><strong id="track-count">—</strong> songs</span>
+                <span><strong id="free-space">—</strong> available</span>
+            </div>
+            <div class="library-heading">
+                <div><p class="eyebrow">BROWSE THE COLLECTION</p><h2>Music folders <span id="folder-count-badge" class="count-badge">0</span></h2><p class="muted">Choose a folder to see its songs. Create one before uploading if you’re just starting.</p></div>
+                <button id="open-folder" class="button button-secondary" type="button"><span aria-hidden="true">＋</span> New folder</button>
+            </div>
+            <label class="search-box" for="library-search"><span aria-hidden="true">⌕</span><span class="sr-only">Search folder titles, descriptions, names and songs</span><input id="library-search" type="search" placeholder="Search folders and songs" autocomplete="off"></label>
+            <div id="folder-list" class="folder-list" aria-label="Music folders"><p class="empty-small">Loading folders…</p></div>
+            <section class="library-panel" aria-labelledby="selected-folder">
+                <div class="tracks-header">
+                    <div><p class="eyebrow">INSIDE THIS FOLDER</p><h2 id="selected-folder">Choose a folder</h2><p id="selected-summary" class="muted">Your songs will appear here.</p><p id="selected-description" class="folder-description" hidden></p></div>
+                    <div class="panel-actions">
+                        <button id="edit-folder-details" class="button button-secondary button-small" type="button" disabled>Edit folder details</button>
+                        <button id="folder-upload" class="button button-quiet button-small" type="button" disabled>＋ Add songs</button>
                     </div>
-                    <div class="tracks-column">
-                        <div class="tracks-header">
-                            <div><p class="eyebrow">SELECTED FOLDER</p><h3 id="selected-folder">Choose a folder</h3><p id="selected-summary" class="muted">Your songs will appear here.</p></div>
-                            <button id="folder-upload" class="button button-secondary button-small" type="button" disabled>＋ Add songs</button>
-                        </div>
-                        <div id="track-list" class="track-list"><div class="empty-state"><span class="empty-icon" aria-hidden="true">♫</span><strong>Nothing selected yet</strong><p>Choose a folder to see the songs inside.</p></div></div>
-                    </div>
                 </div>
-                <p class="section-footnote"><span aria-hidden="true">✳</span> Uploads add new songs. Existing files are never deleted or replaced.</p>
+                <div id="track-list" class="track-list"><div class="empty-state"><span class="empty-icon" aria-hidden="true">♫</span><strong>Nothing selected yet</strong><p>Choose a folder to see the songs inside.</p></div></div>
+                <div id="audio-preview" class="audio-preview" hidden>
+                    <div><strong>Play on this computer</strong><p id="audio-title" class="muted"></p></div>
+                    <audio id="audio-player" controls preload="none" aria-label="Song preview on this computer"></audio>
+                    <p id="audio-error" class="audio-error" role="alert" hidden></p>
+                </div>
             </section>
+            <p class="section-footnote">Uploads add new songs. Existing files are never deleted or replaced.</p>
+        </section>
 
-            <section id="tags" class="page-section tags-section" aria-labelledby="tags-title">
-                <div class="section-heading"><div><p class="eyebrow"><span></span> MAKE IT PLAY</p><h2 id="tags-title">Cards &amp; tags<span class="heading-dot">.</span></h2><p class="intro">Choose which folder plays when a card is placed on the reader.</p></div></div>
+        <section id="tags" class="page-section" role="tabpanel" aria-labelledby="tags-tab" tabindex="0" hidden>
+            <div class="page-heading"><div><p class="eyebrow">A CARD FOR EVERY LITTLE FAVOURITE</p><h1 id="tags-title">One card. One collection<span class="heading-dot">.</span></h1><p class="intro">Read a card, choose the folder it should play, and save the assignment.</p></div></div>
+            <section class="card workflow" aria-labelledby="workflow-title">
+                <div class="card-heading"><div><p class="eyebrow">MAKE IT PLAY</p><h2 id="workflow-title">Link a listening card</h2></div></div>
+                <ol class="stepper" role="list" aria-label="Card assignment steps">
+                    <li><span aria-hidden="true">1</span> Read card</li>
+                    <li><span aria-hidden="true">2</span> Choose folder</li>
+                    <li><span aria-hidden="true">3</span> Save</li>
+                </ol>
                 <div class="tags-grid">
-                    <article class="card reader-card">
-                        <div class="card-heading"><div><p class="eyebrow">THE READER</p><h3>Read a card</h3></div><span id="reader-badge" class="pill pill-neutral">Connecting</span></div>
-                        <p class="muted">Read a tag, then assign its ID to a folder. Reading does not change the physical card.</p>
+                    <article class="reader-card">
+                        <div class="card-heading"><div><p class="eyebrow">STEP 1</p><h3>Read a card</h3></div><span id="reader-badge" class="pill pill-neutral">Connecting</span></div>
+                        <p class="muted">Start a scan to find a card’s ID. Reading does not write to or change the physical card.</p>
                         <div class="reader-values">
                             <div><span>ON THE READER</span><strong id="reader-current">—</strong></div>
                             <div><span>LAST SEEN</span><strong id="reader-last">—</strong><small id="reader-seen"></small></div>
@@ -97,11 +102,11 @@
                             <button id="use-last" class="button button-quiet" type="button" disabled>Use last seen ID</button>
                         </div>
                     </article>
-                    <article class="card assignment-card">
-                        <div class="card-heading"><div><p class="eyebrow">CONNECT THE DOTS</p><h3 id="mapping-form-title">Assign a card</h3></div><span class="card-glyph" aria-hidden="true">↗</span></div>
-                        <p class="muted">Enter an ID or use a captured ID, choose a folder, and save. Scanning and saving are separate steps.</p>
+                    <article class="assignment-card">
+                        <div class="card-heading"><div><p class="eyebrow">STEPS 2 &amp; 3</p><h3 id="mapping-form-title">Assign a card</h3></div></div>
+                        <p class="muted">Use a read ID or enter one, choose a folder, and save. Scanning and saving are separate steps.</p>
                         <form id="mapping-form">
-                            <label for="mapping-uid">Card ID <span>hexadecimal</span></label>
+                            <label for="mapping-uid">Card ID <span>letters A–F and numbers 0–9</span></label>
                             <input id="mapping-uid" name="uid" type="text" placeholder="e.g. A1B2C3D4" autocomplete="off" spellcheck="false" pattern="[0-9A-Fa-f]+" maxlength="16" required>
                             <label for="mapping-folder">Play this folder</label>
                             <select id="mapping-folder" name="folder" required><option value="">Choose a folder</option></select>
@@ -109,23 +114,23 @@
                         </form>
                     </article>
                 </div>
-                <div class="card mappings-card">
-                    <div class="card-heading"><div><p class="eyebrow">READY TO PLAY</p><h3>Card assignments</h3><p class="muted">Removing an assignment does not remove songs or change the card.</p></div><span id="mapping-count" class="count-badge">0</span></div>
-                    <div id="mappings-list" class="mappings-list"><p class="empty-small">Loading assignments…</p></div>
-                    <div class="default-row">
-                        <div><h4>Default folder <span class="pill pill-neutral">FALLBACK</span></h4><p class="muted">Used when a card has no assignment.</p></div>
-                        <form id="default-form" class="default-form">
-                            <label class="sr-only" for="default-folder">Default folder</label>
-                            <select id="default-folder" required><option value="">Choose a folder</option></select>
-                            <button id="save-default" class="button button-secondary button-small" type="submit" disabled>Save</button>
-                            <button id="clear-default" class="button button-quiet button-small" type="button" hidden>Clear</button>
-                        </form>
-                    </div>
+            </section>
+            <section class="card mappings-card" aria-labelledby="assignments-title">
+                <div class="card-heading"><div><p class="eyebrow">READY TO PLAY</p><h2 id="assignments-title">Card assignments</h2><p class="muted">Removing an assignment does not remove songs or change the card.</p></div><span id="mapping-count" class="count-badge">0</span></div>
+                <div id="mappings-list" class="mappings-list"><p class="empty-small">Loading assignments…</p></div>
+                <div class="default-row">
+                    <div><h4>Default folder <span class="pill pill-neutral">FALLBACK</span></h4><p class="muted">Used when a card has no assignment.</p></div>
+                    <form id="default-form" class="default-form">
+                        <label class="sr-only" for="default-folder">Default folder</label>
+                        <select id="default-folder" required><option value="">Choose a folder</option></select>
+                        <button id="save-default" class="button button-secondary button-small" type="submit" disabled>Save</button>
+                        <button id="clear-default" class="button button-quiet button-small" type="button" hidden>Clear</button>
+                    </form>
                 </div>
             </section>
-            <footer class="page-footer"><span>PI JUKEBOX</span><span>Made for the joy of listening ♫</span></footer>
-        </main>
-    </div>
+        </section>
+        <footer class="page-footer"><span>PI JUKEBOX</span><span>Made for the joy of listening ♫</span></footer>
+    </main>
 
     <dialog id="folder-dialog" aria-labelledby="folder-dialog-title">
         <form id="folder-form">
@@ -136,6 +141,28 @@
             <p class="field-help">Use letters, numbers, spaces, hyphens, underscores, or dots. Don’t start or end with a dot.</p>
             <div id="folder-error" class="notice notice-error" role="alert" hidden></div>
             <div class="dialog-actions"><button class="button button-quiet" type="button" data-close="folder-dialog">Cancel</button><button id="create-folder" class="button button-primary" type="submit">Create folder</button></div>
+        </form>
+    </dialog>
+
+    <dialog id="metadata-dialog" aria-labelledby="metadata-dialog-title" aria-describedby="metadata-dialog-description">
+        <form id="metadata-form">
+            <div class="dialog-heading"><div><p class="eyebrow">MAKE IT PERSONAL</p><h2 id="metadata-dialog-title">Edit folder details</h2></div><button class="icon-button dialog-close" type="button" data-close="metadata-dialog" aria-label="Close">×</button></div>
+            <p id="metadata-dialog-description" class="muted">A display title and description help you find this collection. They do not rename the folder or change its card assignments.</p>
+            <p id="metadata-folder-name" class="field-help"></p>
+            <label for="metadata-title">Display title <span>optional, up to 80 characters</span></label>
+            <input id="metadata-title" name="title" maxlength="80" autocomplete="off" aria-describedby="metadata-title-help">
+            <p id="metadata-title-help" class="field-help">Leave blank to display the folder’s name.</p>
+            <label for="metadata-description">Description <span>optional, up to 1,000 characters</span></label>
+            <textarea id="metadata-description" name="description" maxlength="1000" rows="4"></textarea>
+            <div id="metadata-error" class="notice notice-error" role="alert" hidden></div>
+            <div id="metadata-conflict" class="notice notice-warning" role="status" hidden>
+                <p>Folder details may have changed. Your edits are still in the fields above. Review the latest details before choosing whether to save over them.</p>
+                <p><strong>Latest title:</strong> <span id="metadata-latest-title"></span></p>
+                <p><strong>Latest description:</strong> <span id="metadata-latest-description"></span></p>
+                <button id="metadata-refresh" class="button button-secondary button-small" type="button" hidden>Refresh latest details</button>
+                <button id="metadata-review" class="button button-secondary button-small" type="button">I reviewed the latest details</button>
+            </div>
+            <div class="dialog-actions"><button id="metadata-cancel" class="button button-quiet" type="button" data-close="metadata-dialog">Cancel</button><button id="metadata-save" class="button button-primary" type="submit">Save details</button></div>
         </form>
     </dialog>
 

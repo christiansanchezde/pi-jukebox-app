@@ -1,8 +1,10 @@
 # Open the Web UI from Windows on Your LAN
 
 Once set up, open the Pi's configured address in a Windows browser and sign in. You do
-**not** need a development checkout or an SSH tunnel for everyday use. The web UI
-and Caddy run as services on the Pi. SSH is still useful for setup and maintenance.
+**not** need a development checkout or an SSH tunnel to use the browser. The web UI
+and Caddy run as services on the Pi. With [temporary access](WEB_ACCESS.md), first
+open a window over SSH; with always-on access, the web service starts at boot.
+Caddy stays running in either mode.
 
 **Choose your connection:** follow the numbered steps below for recommended
 HTTPS. Each computer must trust your Pi's local CA. For access without certificate
@@ -17,12 +19,12 @@ follow this example. Use your actual hostname consistently in every step.
 
 Follow these once, in order. Do not continue past a failed check:
 
-1. **Web service:** already working and remains active.
+1. **Web service:** already working and active during configuration.
 2. **Local name and network:** Windows resolves the Pi; the trusted subnet is known.
 3. **Caddy installation:** its command and systemd unit both exist.
 4. **HTTPS configuration:** validated and applied, not merely saved.
 5. **Certificate trust:** the running service's public CA is verified and trusted.
-6. **Browser test:** HTTPS works without warnings, including after reboot.
+6. **Browser test:** HTTPS works without warnings.
 
 Use the [settings table](SETUP.md#where-settings-belong) if you are unsure where
 to run a command or edit a value. Only Caddy faces the LAN; Python stays on the
@@ -48,18 +50,21 @@ systemctl status pi-jukebox-web.service --no-pager
 free -h
 ```
 
-Note the hostname and addresses privately: if the hostname says `my-pi`, try
-`my-pi.local`. The address output can include multiple interfaces. If the web
+Note the hostname and addresses privately: if the hostname says `jukebox`, try
+`jukebox.local`. The address output can include multiple interfaces. If the web
 unit is not loaded, install it via [Web UI](WEB_UI.md#4-enable-automatic-startup).
-If installed but disabled, enable it once:
+If you selected timed access and it is closed, open a longer window for setup:
 
 ```bash
-sudo systemctl enable --now pi-jukebox-web.service
+cd "$HOME/jukebox"
+bash scripts/web-access.sh open 120
 systemctl status pi-jukebox-web.service --no-pager
 ```
 
-**Expected:** the service remains `active (running)`. An enabled service starts
-at boot; you do not need to SSH in to start it. The `Memory:` line shows its
+Do not run `open` if using always-on mode or if a window is already active.
+**Expected:** the service remains `active (running)` during the test. If a
+timed window expires while you configure Caddy, open another one before testing.
+The `Memory:` line shows its
 current usage and may show a peak. The configured 384 MiB service limit and
 320 MiB temporary-filesystem limit are maximums, **not reserved memory**.
 Recheck during an upload. Caddy adds a separate process and its own RAM usage;
@@ -244,16 +249,31 @@ Validate **before** restarting anything:
 
 ```bash
 sudo -H -u caddy caddy validate --config /etc/caddy/Caddyfile &&
-sudo systemctl restart pi-jukebox-web.service &&
 sudo systemctl enable --now caddy &&
 sudo systemctl restart caddy
 ```
 
-The `&&` operators stop the sequence if a command fails: services are not
-restarted after a validation error. If any command fails, correct that error
-before continuing. Validation uses the packaged service account so any
+The `&&` operators stop the sequence if a command fails. If any command fails,
+correct that error before continuing. Validation uses the packaged service account so any
 provisioned CA files use that account's storage, not root's separate home.
-Once all commands succeed, check both services:
+After validation and Caddy startup succeed, reload the changed web settings
+using **one** of the following modes:
+
+**Pi — timed access:**
+
+```bash
+cd "$HOME/jukebox"
+bash scripts/web-access.sh close &&
+bash scripts/web-access.sh open 120
+```
+
+**Pi — always-on access:**
+
+```bash
+sudo systemctl restart pi-jukebox-web.service
+```
+
+Then check both services:
 
 ```bash
 systemctl status pi-jukebox-web.service caddy --no-pager
@@ -336,7 +356,8 @@ to Windows. If the certificate is replaced on the Pi, trust must be reviewed aga
 **Windows browser:** open `https://jukebox.local` (or the hostname you configured).
 There should be **no certificate warning**. Log in, browse music, upload a small
 test file to a test folder, and check a card assignment. After a reboot, check
-that playback, the web service, and Caddy all start and the URL still works.
+playback and Caddy. For timed access, open another window before testing the URL;
+the web service intentionally does not start at boot.
 
 Use the [deployment acceptance checklist](DEPLOYMENT.md#acceptance-checklist)
 to verify service stability, loopback binding, authentication, uploads, RFID,
@@ -355,7 +376,7 @@ plain-HTTP SSH tunnel URL will not keep you logged in; use the HTTPS URL.
 ## 7. Roll Back to SSH-Tunnel Access
 
 If HTTPS does not work, on the Pi stop Caddy **only if it is not serving other
-sites**, restore the backed-up `.web.env`, then restart the web service:
+sites**, then restore the backed-up `.web.env`:
 
 ```bash
 sudo systemctl stop caddy
@@ -363,11 +384,12 @@ sudo systemctl stop caddy
 ls -l "$HOME"/.web.env.before-https.*
 # Replace BACKUP_TIMESTAMP with the backup created in step 3.
 cp -p "$HOME/.web.env.before-https.BACKUP_TIMESTAMP" "$HOME/jukebox/.web.env"
-sudo systemctl restart pi-jukebox-web.service
 ```
 
 If Caddy serves other sites, remove only the jukebox site block and reload Caddy
-instead of stopping it. After restoring the original loopback settings, use the
+instead of stopping it. In timed mode, close and reopen the window as in step 4;
+in always-on mode, restart the web service as in step 4. After restoring the
+original loopback settings, use the
 [SSH tunnel](WEB_UI.md#2-open-it-securely-on-your-computer). Uninstall the local
 CA from Windows if it is no longer used.
 
@@ -431,11 +453,11 @@ remove its `tls internal` line. Do not disable HTTPS globally.
 
 ```bash
 sudo -H -u caddy caddy validate --config /etc/caddy/Caddyfile &&
-sudo systemctl restart pi-jukebox-web.service &&
 sudo systemctl reload caddy
 ```
 
-Stop if any command fails. Playback, music, and mappings are unchanged.
+Stop if any command fails. Apply the changed web settings using the correct
+timed/always-on commands in step 4. Playback, music, and mappings are unchanged.
 
 ### C. Test from Each Computer
 
@@ -466,6 +488,60 @@ To return to HTTPS, restore the matching configuration backups, validate, and
 apply them. Do not delete Caddy's CA files. HTTPS without per-PC CA installation
 requires a publicly trusted certificate for a registered domain, not `.local`;
 DNS validation can support that without exposing the app to the internet.
+
+## Intermittent SSH or Wi-Fi
+
+If SSH works after a delay but fails again while idle, pause deployment.
+First compare a new SSH connection with the Pi's current listener and Wi-Fi
+state. **Pi, in an existing SSH session:**
+
+```bash
+ss -ltn 'sport = :22'
+iw dev wlan0 get power_save
+```
+
+An active listener does not prove the network is reachable. Power saving being
+on is a clue, not proof of the cause. For a reversible runtime test:
+
+```bash
+sudo iw dev wlan0 set power_save off
+iw dev wlan0 get power_save
+```
+
+Expect `Power save: off`. Log out, leave the Pi idle, then try repeated SSH
+connections from your computer. See the
+[Linux wireless documentation](https://wireless.docs.kernel.org/en/latest/en/users/documentation/dynamic-power-save.html).
+The runtime setting alone is not a persistent configuration change.
+
+**Only if disabling it improves repeated tests**, save the active profile's
+setting. Run on the **Pi**, not WSL:
+
+```bash
+WIFI_PROFILE="$(nmcli -g GENERAL.CONNECTION device show wlan0)"
+printf 'Active Wi-Fi profile: %s\n' "$WIFI_PROFILE"
+nmcli -g 802-11-wireless.powersave connection show "$WIFI_PROFILE"
+```
+
+Stop if the profile is empty or `--`. Record the original numeric power-saving
+value privately, then:
+
+```bash
+sudo nmcli connection modify "$WIFI_PROFILE" 802-11-wireless.powersave 2
+nmcli -g 802-11-wireless.powersave connection show "$WIFI_PROFILE"
+sudo iw dev wlan0 set power_save off
+iw dev wlan0 get power_save
+```
+
+NetworkManager value `2` disables power saving for that profile; `iw` applies
+the current runtime setting. See the
+[profile reference](https://networkmanager.dev/docs/api/1.46.2/settings-802-11-wireless.html).
+Do not bring Wi-Fi down or restart NetworkManager during deployment. Test
+persistence after a controlled reboot only when recovery access is available.
+To undo the saved change, restore the original numeric profile value.
+
+If failures continue, inspect signal strength, access-point isolation, address
+conflicts, and logs rather than assuming power saving was the only cause.
+Keep actual hostnames, addresses, and Wi-Fi profile names out of public reports.
 
 ## Security Limits
 

@@ -1,23 +1,19 @@
 # Music Library Web UI
 
-The optional browser service lets you browse music folders, upload songs, read
-RFID IDs, and edit card assignments. It runs separately from playback and never
-opens GPIO/SPI devices. Choose an SSH tunnel or configure HTTPS once for direct
-access from your Windows computer.
+The optional, password-protected web UI is for caregivers to organize songs and
+listening cards. It runs separately from playback and never opens GPIO/SPI
+devices. The player can keep running while you use it.
 
-**Computer** means Linux/WSL in the repository. **Pi** means your SSH session.
-On the Pi, commands assume `$HOME/jukebox`; adjust if you installed elsewhere.
-The computer's `.deploy.env` is not transferred to the Pi.
-
-**Already using the web UI?** Do not repeat secret generation or reinstall
-working environments. Go to [automatic startup](#4-enable-automatic-startup)
-if it is not enabled, or directly to [LAN access](LAN_ACCESS.md) if it is.
+**Computer** means Linux/WSL in the repository. **Pi** means your SSH session;
+Pi commands assume `$HOME/jukebox`. The computer's `.deploy.env` is not
+transferred. If the web UI already works, do not regenerate secrets or repeat
+installation: see [temporary access](WEB_ACCESS.md) or [LAN access](LAN_ACCESS.md).
 
 ## 1. Install the Web Files Once
 
-If these files are not on the Pi, follow [Deployment](DEPLOYMENT.md) to back up,
-stop affected services, and upload `app` mode. For a new board, finish [Setup](SETUP.md)
-first. Do not transfer mappings just to enable the web UI.
+For a new board, finish [Setup](SETUP.md) first. If the web files are missing
+from an existing Pi, use [Deployment](DEPLOYMENT.md) to back up and upload
+application files. Do not transfer mappings just to install the web UI.
 
 **Pi:**
 
@@ -26,66 +22,94 @@ cd "$HOME/jukebox"
 python3 -m venv .venv-web
 .venv-web/bin/python -m pip install -r requirements_web.txt
 .venv-web/bin/python -m pip check
+```
+
+**Expected:** `No broken requirements found.` Stop if installation fails.
+Create configuration only if `.web.env` does not already exist:
+
+```bash
 .venv-web/bin/python scripts/configure_web.py
+```
+
+Choose a unique password of at least 12 characters. The script creates a private
+`.web.env` and refuses to replace existing secrets. If it already exists, leave
+it unchanged. Do not share its contents.
+
+Test the server in this terminal:
+
+```bash
 bash scripts/start-web.sh
 ```
 
-Choose a unique password of at least 12 characters. Configuration creation writes
-private `.web.env` with mode `600` and refuses to replace existing secrets.
-Keep this terminal open. Use small test uploads until the bounded service below
-is installed. Playback can keep running: the web server does not access the
-reader directly. Do not run a second playback process.
-
-**Expected:** the web server listens on **the Pi's** `127.0.0.1:8080`. This is
-intentionally not a direct LAN address. Keep passwords and settings out of Git.
+**Expected:** the server stays running and listens on **the Pi's**
+`127.0.0.1:8080`, not directly on the LAN. Leave this terminal open and use a
+second terminal for the next step. Use small test uploads; the service limits
+in step 4 do not apply to this foreground process.
 
 ## 2. Open It Securely on Your Computer
 
-**Computer ? a second terminal:**
+**Computer — a second terminal:**
 
 ```bash
 ssh -o ExitOnForwardFailure=yes -N -L 127.0.0.1:8080:127.0.0.1:8080 jukebox-pi
 ```
 
-**Nothing printed is normal:** `-N` keeps a tunnel open without opening a shell.
-Leave it running and open `http://localhost:8080` in your computer's browser.
-Sign in with your web password. SSH encrypts traffic between computer and Pi.
-Press Ctrl+C in this terminal to close the tunnel.
+Nothing printed is normal: the command keeps a tunnel open. In your computer's
+browser, open `http://localhost:8080` and sign in with your web password. SSH
+encrypts traffic between the computer and Pi. Press Ctrl+C in this terminal to
+close the tunnel.
 
-If local port 8080 is busy, use `-L 127.0.0.1:8081:127.0.0.1:8080` and browse
-`http://localhost:8081`. This does not change the Pi's listening port.
+If local port 8080 is busy, use `-L 127.0.0.1:8081:127.0.0.1:8080` instead
+and open `http://localhost:8081`. The Pi port does not change.
+If the site fails, check the foreground server and SSH error before continuing.
 
 ## 3. Upload a Song and Assign a Card
 
-1. Select **New folder**, e.g. `Bedtime stories`.
-2. Open that folder, select **Upload songs**, and choose audio from your device.
-3. Confirm the filenames appear in the library.
-4. Ensure the updated playback service is running, then choose **Start 30-second scan**.
-5. Wait for reader acknowledgement; remove any existing card and present the card again.
-6. Choose **Use captured ID**, select the folder, and **Save assignment**.
+1. In **Music library**, create or select a folder, then upload a few small songs.
+   Confirm their filenames appear. Existing songs are not overwritten.
+2. Optionally edit the folder's title and description to make its contents easier
+   to recognize. The directory name, for example `001`, stays unchanged.
+3. In **Listening cards**, start a scan. Wait for reader acknowledgement, remove
+   any existing card, and present the card again.
+4. Use the captured ID, choose a folder, and save the assignment. Then remove
+   and re-present the card to test playback on the Pi.
 
-Playback alone owns the reader. Old playback code cannot publish reader status:
-restart the updated `pi-jukebox.service` during your update window if needed.
-Never run `read_tags.py` alongside playback.
+The scan reads a card's ID; it does not change its physical UID or save an
+assignment by itself. `DEFAULT` is the fallback for unknown cards. Mapping edits
+apply on the next card presentation without interrupting a song already playing.
+Capture suppresses playback until card removal. Stale/offline reader status does
+not mean “no card.”
 
-- Supported uploads: MP3, WAV, OGG, FLAC; 64 MiB/file, at most 25 files, 128 MiB/request
-  including multipart overhead. Start with smaller batches on a Pi 3B.
-- Existing songs cannot be overwritten. Rename a conflicting new file. No song-delete
-  endpoint exists. Filenames are sanitized, so spaces may become underscores.
-- An assignment changes `mappings.cfg`, **not a card's physical UID**. Scanning alone
-  does not save it. Removing an assignment does not remove songs.
-- `DEFAULT` is the fallback folder. Valid edits apply on the next card presentation,
-  without interrupting a song already playing.
-- Capture suppresses playback until card removal. Stale/offline reader status does
-  not mean ?no card.?
+Playback alone owns the reader. Start the updated playback service for scan
+support; never run `read_tags.py` alongside playback.
 
-Assignments saved in the browser stay on the Pi. Uploading a separate local
-`mappings.cfg` later would replace them.
+### Folder Details and Song Previews
+
+Folder titles (up to 80 characters) and descriptions (up to 1000 characters)
+are optional plain text. They are stored on the Pi in the ignored
+`.library-metadata.json`, keyed by the existing folder name. An untitled folder
+continues to display its name. Editing details does **not** rename folders, move
+songs, or alter assignments. Keep metadata and its lock/backup private; back it
+up as described in [Deployment](DEPLOYMENT.md#2-back-up-and-stop-services).
+
+After signing in, use **Play on this computer** to listen through your browser
+and computer speakers, not the Pi's speakers. Use the player controls to pause or seek.
+The browser fetches audio only when requested; some browsers cannot play every
+format. If a preview fails, try a supported format or another browser. A preview
+does not change RFID playback or its track history.
+
+Uploads support MP3, WAV, OGG, and FLAC: up to 64 MiB per file, 25 files and
+128 MiB per request including multipart overhead. Try smaller batches on a Pi
+3B. Filenames are sanitized, so spaces may become underscores. There is no
+song-delete endpoint. Assignments saved here stay on the Pi; uploading another
+`mappings.cfg` later explicitly replaces them.
 
 ## 4. Enable Automatic Startup
 
-**Pi:** stop the foreground web server with Ctrl+C. If the service is already
-installed, do not reinstall it merely to enable it. Check first:
+Stop the foreground web server with Ctrl+C. Install its service if necessary;
+you can then choose timed or automatic startup.
+
+**Pi:**
 
 ```bash
 systemctl status pi-jukebox-web.service --no-pager
@@ -102,63 +126,59 @@ sudo install -m 644 "$UNIT_DIR/pi-jukebox-web.service" /etc/systemd/system/
 sudo systemctl daemon-reload
 ```
 
-Then, whether newly installed or already present:
+Review the rendered user and path before installing. Stop if a command fails.
+An app transfer does not automatically update an installed unit.
+
+**Choose one mode:**
+
+- **Timed access:** follow [Temporary web access](WEB_ACCESS.md). This disables
+  web startup at boot and opens the service only for a bounded window.
+- **Always on:** run the commands below if you prefer the UI available after
+  every reboot.
 
 ```bash
 sudo systemctl enable --now pi-jukebox-web.service
 systemctl status pi-jukebox-web.service --no-pager
-journalctl -u pi-jukebox-web.service -n 50 --no-pager
 ```
 
-**Expected:** `active (running)`, still active after a few seconds, and login works
-through the tunnel. The web unit runs unprivileged, bounds temporary upload storage
-to 320 MiB RAM, limits memory to 384 MiB, and disables swap for this process.
-Concurrent large requests may exhaust those limits; retry smaller batches. Validate
-these protections on your hardware before relying on them.
+For always-on mode, expect `active (running)` after a few seconds and a working
+login through the tunnel. Check logs with
+`journalctl -u pi-jukebox-web.service -n 50 --no-pager` if it fails.
 
-The size limits are ceilings, **not memory preallocated at startup**. Actual RAM
-usage varies; measure it on your Pi instead of assuming a number:
+The web service runs unprivileged, limits RAM-backed temporary upload storage to
+320 MiB, caps memory at 384 MiB, and disables swap for that process. These are
+ceilings, not preallocated memory. Large concurrent uploads may require smaller
+batches. Measure real usage on your Pi, including Caddy if installed:
 
 ```bash
-systemctl status pi-jukebox-web.service --no-pager
+systemctl status pi-jukebox-web.service caddy --no-pager
 free -h
 ```
 
-Look for `Memory:` while idle and during a small upload. Caddy, if installed for
-HTTPS, is a second always-running process; check `systemctl status caddy --no-pager`
-too. The limits apply to the systemd web service, not a foreground test process.
-
-Later code updates use [Deployment](DEPLOYMENT.md), not repeated secret generation
-or service installation. `Unit ... not loaded` means the unit has not been installed.
-
 ## 5. Troubleshooting
 
-| Symptom | What to do |
-|---------|------------|
-| Tunnel appears idle | Normal; open the browser while it stays running |
-| Address already in use | Use local tunnel port 8081 as shown above |
-| Browser cannot connect | Check SSH tunnel and web service status/logs |
-| Startup rejects `.web.env` | Check owner and `600` permissions; do not print its contents publicly |
-| Reader unavailable | Start updated playback; check SPI and that no other process owns the reader |
-| Upload conflicts | Rename the new song; existing songs are intentionally protected |
-| Upload fails/restarts service | Try smaller batches; check free space and web logs |
-| Invalid host / rejected request | Match the browser hostname to the configured allowed hosts |
+| Symptom | First check |
+|---------|-------------|
+| Tunnel appears idle | Normal; keep it open while using the browser |
+| Browser cannot connect | Check the SSH tunnel and whether the web service is open |
+| Startup rejects `.web.env` | Check owner and mode `600`; never publish its contents |
+| Reader unavailable | Check playback service, SPI, and that no other process owns the reader |
+| Folder details changed elsewhere | Refresh and review the latest values before saving |
+| Folder details unavailable | Back up `.library-metadata.json` privately; inspect and repair it before editing |
+| Upload conflicts | Rename the new song; existing songs are protected |
+| Preview fails | Try another supported browser/format and check web logs |
+| Invalid host | Match the browser hostname to the configured allowed hosts |
 
-For WSL preview use a clone in the Linux filesystem, not a Windows mount without
-permission metadata. See [Development](DEVELOPMENT.md).
+For WSL preview, use a clone in the Linux filesystem, not a Windows mount
+without permission metadata. See [Development](DEVELOPMENT.md).
 
 ## 6. Direct HTTPS on Your Local Network
 
-Once configured, open the Pi's HTTPS hostname directly in Windows: no SSH tunnel
-or development checkout is needed for daily use. Follow the step-by-step
-[Windows LAN access guide](LAN_ACCESS.md) for hostname resolution, Caddy, certificate
-trust, testing, and rollback. The same approach can be used by an iPad, but each
-device needs to trust the local certificate authority separately.
+[LAN access](LAN_ACCESS.md) explains Windows name resolution, Caddy, certificate
+trust, and testing. Each HTTPS client needs to trust the Pi's local certificate
+authority. The guide also describes [trusted-LAN HTTP](LAN_ACCESS.md#optional-http-on-a-trusted-lan)
+when avoiding certificate installation is more important than encryption.
 
-For access from trusted home PCs without installing certificates, the guide also
-documents [explicitly opted-in HTTP](LAN_ACCESS.md#optional-http-on-a-trusted-lan)
-through Caddy, with Python still bound to loopback.
-Direct HTTP transmits your password, session cookies, and uploads in plaintext.
-A Wi-Fi password and web login do not provide end-to-end encryption; prefer HTTPS
-or the SSH tunnel.
-Never forward the web service through your router to the public internet.
+HTTP exposes passwords, session cookies, and uploads to interception and
+alteration. Temporary access limits the exposure window, but does not encrypt
+traffic. Use it only on a trusted LAN; never forward the service to the internet.

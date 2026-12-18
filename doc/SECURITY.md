@@ -14,13 +14,19 @@ Use HTTP only on a network whose users and devices you trust, with firewall
 restrictions and guest isolation. Keep Python on loopback behind Caddy; HTTPS
 remains the recommended option.
 
+The [temporary web-access window](WEB_ACCESS.md) reduces how long the
+application is available. It does not encrypt HTTP or close Caddy's listening
+ports. Previously issued session cookies are not necessarily invalidated by a
+service restart, and audio or other data already received by a browser cannot
+be recalled by stopping the service. Do not treat a timeout as credential rotation.
+
 ## What Belongs in Git
 
 | Publishable | Keep local and private |
 |-------------|------------------------|
 | Source, tests, dependency files, generic docs | `.web.env`, passwords, password hashes, session secrets |
 | Synthetic examples under `examples/` | SSH/private keys, certificates with private keys, databases |
-| Reviewed hardware diagrams and cases | `music/`, personal `mappings.cfg`, `.runtime/`, logs, backups |
+| Reviewed hardware diagrams and cases | `music/`, personal `mappings.cfg`, `.library-metadata.json`, its lock/backups, `.runtime/`, logs |
 | Generic VS Code task template | Customized `.vscode/`, deployment addresses and settings |
 
 The new shutdown unit is unprivileged and uses a narrow poweroff-only sudo rule.
@@ -35,8 +41,9 @@ does not remove files from past commits. Ignore personal `AGENTS.md` through
 Generate web secrets on each target with `scripts/configure_web.py`, rather
 than committing sample credentials. `.web.env` must be owned by the service user
 with mode `600`. It is sourced as shell configuration: edit only trusted values.
-Application deployment excludes configuration, audio, and mappings independently
-of Git ignore rules.
+Application deployment excludes configuration, audio, mappings, and folder
+metadata independently of Git ignore rules. Back up metadata privately along
+with mappings; see [Deployment](DEPLOYMENT.md#2-back-up-and-stop-services).
 
 ## Before Committing or Sharing
 
@@ -47,7 +54,8 @@ of Git ignore rules.
 4. Review screenshots **and image metadata**. Remove IP addresses, local settings,
    personal filenames, credentials, identifiers, and location/device metadata
    before publishing or committing images.
-5. Verify author/committer identities; use the intended repository-local identity.
+5. Verify author/committer identities; Git publishes their names and email
+   addresses with commits. Use the intended repository-local identity.
 
 ## If Something Was Already Exposed
 
@@ -56,17 +64,14 @@ first, then remove them from current files and discuss history cleanup. Making
 a repository private or moving it does not invalidate copied credentials or
 remove existing clones/forks. A history rewrite requires coordinated approval.
 
-The local review found no credential matches in the working publishable files
-or the two pre-existing local commits. Historical documentation contained a
-private address and personal card examples; replacing current examples does
-not erase those older revisions. Existing image metadata has been stripped in
-the current tree. This review does not cover unavailable remote refs, forks,
-GitHub settings, OS vulnerabilities, or a penetration test.
+A previous review found a personal mapping file, a private network address, and
+local paths in historical revisions. Replacing current examples does not erase
+older revisions or remove copies held elsewhere. A scan cannot cover unavailable
+remote refs, forks, GitHub settings, OS vulnerabilities, or a penetration test.
 
-The dependency review flagged the previous `setuptools` pin; it is now pinned
-to `84.1.0`, which cleared the queried advisories. Validate the updated runtime
-on the Pi before production deployment. Hardware-free tests do not test ARM64
-package installation, and dependency advisory monitoring is not yet in CI.
+Validate dependency changes on the Pi before production deployment.
+Hardware-free tests do not test ARM64 package installation, and dependency
+advisory monitoring is not yet in CI.
 
 For remediation, follow [GitHub's sensitive-data guidance](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository).
 Report vulnerabilities privately to the maintainer through an available private

@@ -1,104 +1,146 @@
 # Pi Jukebox
 
-A screen-free music player: place an RFID card to play a folder, remove it to stop,
-and place it again to advance to the next track. An optional authenticated web UI
-lets you upload songs and assign cards from a computer or tablet.
+[![Tests and secret scan](https://github.com/christiansanchezde/pi-jukebox-app/actions/workflows/ci.yml/badge.svg)](https://github.com/christiansanchezde/pi-jukebox-app/actions/workflows/ci.yml)
+[![Python CI: 3.10 and 3.13](https://img.shields.io/badge/Python%20CI-3.10%20%7C%203.13-blue)](doc/DEVELOPMENT.md)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
-<img src="./doc/img/Jukebox.jpg" alt="Jukebox" width="80%"/>
+A screen-free music player for children: present an RFID card to play a folder,
+remove it to stop, and present it again to play the next track. An optional,
+password-protected web UI lets a caregiver manage music and card assignments.
 
-## Choose Your Guide
+## Web UI Preview
 
-| I want to... | Start here |
-|--------------|------------|
-| Build a jukebox on a new SD card | [First-time setup](doc/SETUP.md) |
-| Update an already-working Pi | [Deployment and rollback](doc/DEPLOYMENT.md) |
-| Check that a deployment works | [Acceptance checklist](doc/DEPLOYMENT.md#acceptance-checklist) |
-| Migrate an old root-run shutdown service | [Shutdown migration](doc/SHUTDOWN_MIGRATION.md) |
-| Upload songs or assign RFID cards in a browser | [Web UI](doc/WEB_UI.md) |
-| Open the UI directly from Windows over HTTPS | [Windows LAN access](doc/LAN_ACCESS.md) |
-| Use trusted-LAN HTTP without installing certificates | [Optional HTTP](doc/LAN_ACCESS.md#optional-http-on-a-trusted-lan) |
-| Develop changes and run tests | [Development](doc/DEVELOPMENT.md) |
-| Connect the reader, LEDs, and button | [Architecture and wiring](doc/ARCHITECTURE.md) |
+**Music library:** browse numbered folders by their friendly titles, upload
+songs, and preview audio on your computer without interrupting the Pi's player.
 
-### Follow One Setup Route
+![Jukebox web interface showing example folders and songs](doc/img/web-ui-preview.png)
 
-- **New SD card:** [Setup](doc/SETUP.md) → [Web UI](doc/WEB_UI.md) →
-  [Windows HTTPS access](doc/LAN_ACCESS.md).
-- **Working Pi:** do not reflash or regenerate secrets. Use
-  [Deployment](doc/DEPLOYMENT.md) only when updating code, then follow the web
-  or HTTPS guide for features not yet installed.
-- **Everyday use:** once LAN access is configured, open your Pi's chosen HTTP or
-  HTTPS `.local` address in a browser. No checkout, deployment, or SSH tunnel is needed.
+<details>
+<summary>Preview the listening-card interface</summary>
 
-Each setup stage has an expected result. Stop at a failed check instead of
-continuing with later commands. Keep your real paths and addresses in local
-configuration; [the settings table](doc/SETUP.md#where-settings-belong) explains
-which computer or Pi owns each setting.
+Read a card ID, choose its music folder, and save the assignment. Friendly
+folder titles help you choose without changing folder names or physical card IDs.
 
-## Supported Platform
+![Listening-card interface showing example IDs and folder assignments](doc/img/web-ui-cards-preview.png)
 
-Use **Raspberry Pi OS Lite (64-bit), Debian 13 / Trixie**, with its **Python 3.13**.
-The reference Pi 3B reported Debian 13.4, `aarch64`, and Python 3.13.5 on
-December 11, 2026. These are observed patch versions, not an exact image lock.
-Validate updates; do not automatically switch to a newer OS major version.
-**A working board does not need reflashing to continue development.**
+</details>
 
-Hardware: Raspberry Pi 3B, MFRC522 SPI reader, three LEDs with resistors, shutdown
-button, speakers/audio output, microSD card, and a suitable power supply.
+*Both previews use synthetic data, not a personal music library or real card IDs.*
 
-## Fetch the Project
+## Get Started
 
-Run on your **computer, in Linux or WSL**:
+| Your goal | Guide |
+|-----------|-------|
+| Build a new jukebox and install the player | [First-time setup](doc/SETUP.md) |
+| Learn about wiring and components | [Architecture and wiring](doc/ARCHITECTURE.md) |
+| Manage songs and listening cards | [Web UI](doc/WEB_UI.md) |
+| Open the UI securely from a computer | [SSH tunnel](doc/WEB_UI.md#2-open-it-securely-on-your-computer) or [LAN access](doc/LAN_ACCESS.md) |
+| Open the web UI only when needed | [Temporary web access](doc/WEB_ACCESS.md) |
+| Update an existing Pi or roll back | [Deployment and acceptance checklist](doc/DEPLOYMENT.md) |
+| Develop locally and test on a Pi | [Development](doc/DEVELOPMENT.md) |
+| Migrate an older root-run shutdown service | [Shutdown migration](doc/SHUTDOWN_MIGRATION.md) |
+
+Start with **First-time setup** for a new SD card. If your Pi already works,
+do not reflash it or regenerate web secrets: use **Deployment** for code updates.
+The guides label commands by where they run and include checks before proceeding.
+
+## Quick Launch: 15-Minute Web UI
+
+For an **already installed web service** with configured
+[LAN access](doc/LAN_ACCESS.md). Run these commands from the repository root
+on your **Linux computer or Windows WSL**, not on the Pi.
+
+First configure your computer's ignored `.deploy.env` using
+[local setup](doc/SETUP.md#save-deployment-paths-locally). Each command below
+sources that trusted file to select `JUKEBOX_SSH_HOST` and `JUKEBOX_PI_APP_DIR`.
+Keep your actual account, host, and paths there, not in public documentation.
+Stop if sourcing fails or either setting is empty.
+
+**Once**, select manual mode on the Pi through SSH:
+
+```bash
+source .deploy.env &&
+ssh -t "$JUKEBOX_SSH_HOST" \
+  "cd '$JUKEBOX_PI_APP_DIR' && bash scripts/web-access.sh manual"
+```
+
+This stops the web backend and disables its startup at boot; playback is unchanged.
+If already in manual mode, skip this step.
+
+**Each time**, load your settings and open a window:
+
+```bash
+source .deploy.env &&
+ssh -t "$JUKEBOX_SSH_HOST" \
+  "cd '$JUKEBOX_PI_APP_DIR' && bash scripts/web-access.sh open 15 --health-host \"\$(hostname).local\""
+```
+
+- Enter your Pi account's sudo password if prompted. Wait for **Web health check passed**.
+- Open your configured LAN address, for example `http://jukebox.local` for
+  opted-in HTTP or `https://jukebox.local` for HTTPS, and sign in.
+- The host and application path come from your computer's `.deploy.env`.
+  The escaped `\$(hostname)` runs on the Pi; its `.local` name must be allowed
+  by the web configuration. Use your configured name if different.
+- The backend stops automatically after the timed window, with additional
+  startup/shutdown time possible. Logging out of SSH does **not** close it early.
+
+No Python environment activation is needed. The installed service uses the
+Pi's `.venv-web` and loads its private `.web.env`; do not source that file on
+your computer.
+
+Save edits and finish uploads before expiry. To close early from your computer:
+
+```bash
+source .deploy.env &&
+ssh -t "$JUKEBOX_SSH_HOST" \
+  "cd '$JUKEBOX_PI_APP_DIR' && bash scripts/web-access.sh close"
+```
+
+Playback and Caddy stay running. HTTP remains unencrypted. See
+[Temporary web access](doc/WEB_ACCESS.md) for status checks and troubleshooting.
+
+## Platform
+
+The target is **Raspberry Pi OS Lite 64-bit, Debian 13 / Trixie, ARM64, and
+Python 3.13**; the reference board is a Pi 3B. A reader, LEDs, shutdown button, speakers,
+microSD card, and suitable power supply are needed; see the wiring guide.
+Validate OS and dependency upgrades before applying them to a working player.
+See the [finished jukebox](doc/img/Jukebox.jpg) and [printable case files](doc/case).
+
+## Clone and Test
+
+On a **Linux computer or Windows WSL**:
 
 ```bash
 git clone https://github.com/christiansanchezde/pi-jukebox-app.git
 cd pi-jukebox-app
 ```
 
-Then follow the guide for your goal. Windows users should use one WSL terminal
-consistently: Windows and WSL have separate SSH configuration and keys.
-Copy `examples/deploy.env.example` to ignored `.deploy.env` and set your Pi alias
-and paths; see [setup](doc/SETUP.md#save-deployment-paths-locally).
-
-## Your Music and Settings Stay Yours
-
-A fresh clone contains **no music, personal card assignments, or credentials**.
-Create local `mappings.cfg` from `examples/mappings.cfg.example`, or configure
-assignments through the web UI. Audio belongs in `music/<folder>/`.
-
-| Transfer | What changes on the Pi |
-|----------|------------------------|
-| `deploy.sh app` | Application source, web assets, startup/service files, runtime requirements |
-| `deploy.sh music` | Audio only; matching filenames can be replaced |
-| `deploy.sh mappings` | Explicitly replaces `mappings.cfg` |
-
-**Application deployment never deletes music or replaces mappings or secrets.**
-It does not install dependencies or restart services. Browser uploads never
-replace an existing song. The [deployment guide](doc/DEPLOYMENT.md) explains each step.
-
-## Using the Player
-
-- Map hexadecimal card IDs to folders, e.g. synthetic `A1B2C3D4=001` plays `music/001/`.
-- `DEFAULT=default` selects `music/default/` for unknown cards.
-- Use numbered filenames such as `01-intro.mp3` for predictable track order.
-- Green means ready; blue blinks during playback; red signals a missing/invalid folder.
-- Track history is in memory and resets on restart. The hardware button shuts down the Pi.
-
-## Tests and Contributing
-
-The hardware-free suite covers uploads, authentication, mappings, reader IPC,
-playback cleanup, and deployment safety. It also checks public documentation
-for generic paths, safe example addresses, `vi` instructions, and valid Bash
-syntax without executing setup commands. After [preparing the test environment](doc/DEVELOPMENT.md):
+Follow [Development](doc/DEVELOPMENT.md) to install test dependencies, then run:
 
 ```bash
 bash scripts/test.sh
 ```
 
-GitHub Actions runs the suite on Python 3.10 and 3.13 and scans for secrets.
-Real RFID, audio, GPIO, and tablet/certificate behavior still require Pi testing.
+CI runs the hardware-free tests on Python 3.10 and 3.13 and scans for secrets.
+RFID, GPIO, speakers, browser playback, and actual Pi deployment still require
+manual testing. A status badge reflects the workflow result, not a security audit.
+
+## Music and Privacy
+
+A fresh clone contains no music or personal settings. Songs live in `music/`;
+for example, card mapping `A1B2C3D4=001` points to `music/001/`. Optional folder
+titles and descriptions do not change the folder name or card mapping.
+
+An application deployment does **not** delete music or replace mappings,
+folder metadata, or credentials. Music and mappings have separate, explicit
+transfer modes; matching music can be overwritten and a mapping transfer
+replaces the destination file. See [Deployment](doc/DEPLOYMENT.md).
+
+An SSH tunnel or HTTPS protects web traffic. Optional trusted-LAN HTTP is
+unencrypted: passwords, session cookies, and uploads can be intercepted or
+altered. A temporary [maintenance window](doc/WEB_ACCESS.md) reduces exposure
+time, but does not encrypt HTTP. Do not expose the service to the internet.
 
 Keep credentials, audio, personal configuration, and identifying screenshots out
-of Git. See [security and sharing](doc/SECURITY.md) and [printable case files](doc/case).
-The [legacy schematic](doc/img/schematic.png) has LED/button discrepancies;
-use the [current pin table and wiring warning](doc/ARCHITECTURE.md) when building.
+of Git; see [Security and sharing](doc/SECURITY.md).

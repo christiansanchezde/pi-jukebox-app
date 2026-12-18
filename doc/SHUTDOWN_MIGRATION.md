@@ -105,8 +105,10 @@ and the web unit are not restarted. Check for GPIO permission errors in the jour
 
 To test the physical button, first close work and warn anyone using the jukebox:
 **pressing it intentionally powers the Pi off**. Reconnect after reboot and check
-that playback, web, and shutdown services are active. Automated tests cannot verify
-the physical button, sudo policy, or GPIO permissions on your Pi.
+that playback and shutdown services are active. In timed mode, the web backend
+should remain inactive and disabled at boot; reopen a maintenance window only
+when needed. In always-on mode, also check web startup. Automated tests cannot
+verify the physical button, sudo policy, or GPIO permissions on your Pi.
 
 ## 4. Roll Back if Needed
 
